@@ -1,0 +1,845 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HALTER BLE Wire Schema Registry",
+  "schema_version": "0.1",
+  "status": "Draft engineering baseline; cryptographic handshake payloads intentionally unspecified",
+  "encoding": {
+    "endianness": "little",
+    "integer_representation": "unsigned unless stated otherwise",
+    "sample_format": "signed 24-bit two's complement little-endian",
+    "native_struct_casts_forbidden": true,
+    "reserved_fields": "zero on transmit"
+  },
+  "service": {
+    "uuid": "6f3a0001-8d7b-4c21-a5e2-3b7f00000000",
+    "characteristics": {
+      "command_rx": {
+        "uuid": "6f3a0002-8d7b-4c21-a5e2-3b7f00000000",
+        "properties": [
+          "write"
+        ]
+      },
+      "command_result_tx": {
+        "uuid": "6f3a0003-8d7b-4c21-a5e2-3b7f00000000",
+        "properties": [
+          "indicate"
+        ]
+      },
+      "live_ecg_tx": {
+        "uuid": "6f3a0004-8d7b-4c21-a5e2-3b7f00000000",
+        "properties": [
+          "notify"
+        ]
+      },
+      "device_status": {
+        "uuid": "6f3a0005-8d7b-4c21-a5e2-3b7f00000000",
+        "properties": [
+          "read",
+          "notify"
+        ]
+      },
+      "event_tx": {
+        "uuid": "6f3a0006-8d7b-4c21-a5e2-3b7f00000000",
+        "properties": [
+          "notify"
+        ]
+      },
+      "capabilities": {
+        "uuid": "6f3a0007-8d7b-4c21-a5e2-3b7f00000000",
+        "properties": [
+          "read"
+        ]
+      }
+    }
+  },
+  "command_header": {
+    "size": 10,
+    "fields": [
+      [
+        "protocol_major",
+        0,
+        1,
+        "u8"
+      ],
+      [
+        "protocol_minor",
+        1,
+        1,
+        "u8"
+      ],
+      [
+        "opcode",
+        2,
+        2,
+        "u16"
+      ],
+      [
+        "request_id",
+        4,
+        4,
+        "u32"
+      ],
+      [
+        "payload_length",
+        8,
+        2,
+        "u16"
+      ]
+    ]
+  },
+  "result_header": {
+    "size": 12,
+    "fields": [
+      [
+        "protocol_major",
+        0,
+        1,
+        "u8"
+      ],
+      [
+        "protocol_minor",
+        1,
+        1,
+        "u8"
+      ],
+      [
+        "opcode",
+        2,
+        2,
+        "u16"
+      ],
+      [
+        "request_id",
+        4,
+        4,
+        "u32"
+      ],
+      [
+        "result_code",
+        8,
+        2,
+        "u16"
+      ],
+      [
+        "payload_length",
+        10,
+        2,
+        "u16"
+      ]
+    ]
+  },
+  "payloads": {
+    "capabilities": {
+      "size": 20,
+      "fields": [
+        [
+          "schema_version",
+          0,
+          1,
+          "u8"
+        ],
+        [
+          "payload_length",
+          1,
+          1,
+          "u8"
+        ],
+        [
+          "protocol_major",
+          2,
+          1,
+          "u8"
+        ],
+        [
+          "protocol_minor",
+          3,
+          1,
+          "u8"
+        ],
+        [
+          "feature_flags",
+          4,
+          4,
+          "u32"
+        ],
+        [
+          "max_command_size",
+          8,
+          2,
+          "u16"
+        ],
+        [
+          "minimum_live_att_mtu",
+          10,
+          2,
+          "u16"
+        ],
+        [
+          "sample_rate_hz",
+          12,
+          2,
+          "u16"
+        ],
+        [
+          "max_channel_count",
+          14,
+          1,
+          "u8"
+        ],
+        [
+          "supported_lead_modes_mask",
+          15,
+          1,
+          "u8"
+        ],
+        [
+          "sample_format",
+          16,
+          1,
+          "u8"
+        ],
+        [
+          "max_batch_sample_frames",
+          17,
+          1,
+          "u8"
+        ],
+        [
+          "reserved",
+          18,
+          2,
+          "zero"
+        ]
+      ]
+    },
+    "device_status": {
+      "size": 72,
+      "fields": [
+        [
+          "schema_version",
+          0,
+          1,
+          "u8"
+        ],
+        [
+          "payload_length",
+          1,
+          1,
+          "u8"
+        ],
+        [
+          "flags",
+          2,
+          2,
+          "u16"
+        ],
+        [
+          "status_sequence",
+          4,
+          4,
+          "u32"
+        ],
+        [
+          "device_state",
+          8,
+          1,
+          "u8 enum DeviceState"
+        ],
+        [
+          "recording_state",
+          9,
+          1,
+          "u8 enum RecordingState"
+        ],
+        [
+          "lead_mode",
+          10,
+          1,
+          "u8 enum LeadMode"
+        ],
+        [
+          "channel_count",
+          11,
+          1,
+          "u8"
+        ],
+        [
+          "lead_status_mask",
+          12,
+          1,
+          "bitmask"
+        ],
+        [
+          "battery_percent",
+          13,
+          1,
+          "u8; 255=unknown"
+        ],
+        [
+          "battery_state",
+          14,
+          1,
+          "u8 enum BatteryState"
+        ],
+        [
+          "storage_state",
+          15,
+          1,
+          "u8 enum StorageState"
+        ],
+        [
+          "storage_percent_remaining",
+          16,
+          1,
+          "u8; 255=unknown"
+        ],
+        [
+          "rtc_valid",
+          17,
+          1,
+          "u8 bool"
+        ],
+        [
+          "time_quality",
+          18,
+          1,
+          "u8 enum TimeQuality"
+        ],
+        [
+          "active_fault_severity",
+          19,
+          1,
+          "u8 enum Severity"
+        ],
+        [
+          "active_fault_code",
+          20,
+          2,
+          "u16"
+        ],
+        [
+          "live_stream_state",
+          22,
+          1,
+          "u8 enum LiveStreamState"
+        ],
+        [
+          "reserved",
+          23,
+          1,
+          "zero"
+        ],
+        [
+          "current_sample_index",
+          24,
+          8,
+          "u64"
+        ],
+        [
+          "utc_epoch_seconds",
+          32,
+          8,
+          "u64; valid only when rtc_valid=1"
+        ],
+        [
+          "utc_subsecond_nanoseconds",
+          40,
+          4,
+          "u32; 0..999999999"
+        ],
+        [
+          "assignment_id",
+          44,
+          8,
+          "opaque u64; zero if none"
+        ],
+        [
+          "session_id",
+          52,
+          8,
+          "opaque u64; zero if none"
+        ],
+        [
+          "segment_id",
+          60,
+          8,
+          "opaque u64; zero if none"
+        ],
+        [
+          "estimated_remaining_seconds",
+          68,
+          4,
+          "u32; 0xFFFFFFFF=unknown"
+        ]
+      ]
+    },
+    "time_anchor": {
+      "size": 28,
+      "fields": [
+        [
+          "schema_version",
+          0,
+          1,
+          "u8"
+        ],
+        [
+          "payload_length",
+          1,
+          1,
+          "u8"
+        ],
+        [
+          "flags",
+          2,
+          2,
+          "u16"
+        ],
+        [
+          "sample_index",
+          4,
+          8,
+          "u64"
+        ],
+        [
+          "utc_epoch_seconds",
+          12,
+          8,
+          "u64"
+        ],
+        [
+          "utc_subsecond_nanoseconds",
+          20,
+          4,
+          "u32; 0..999999999"
+        ],
+        [
+          "sample_rate_hz",
+          24,
+          2,
+          "u16"
+        ],
+        [
+          "time_quality",
+          26,
+          1,
+          "u8 enum TimeQuality"
+        ],
+        [
+          "reserved",
+          27,
+          1,
+          "zero"
+        ]
+      ]
+    },
+    "event": {
+      "minimum_size": 60,
+      "fields": [
+        [
+          "schema_version",
+          0,
+          1,
+          "u8"
+        ],
+        [
+          "total_length",
+          1,
+          1,
+          "u8"
+        ],
+        [
+          "event_sequence",
+          2,
+          4,
+          "u32"
+        ],
+        [
+          "event_code",
+          6,
+          2,
+          "u16"
+        ],
+        [
+          "severity",
+          8,
+          1,
+          "u8 enum Severity"
+        ],
+        [
+          "source",
+          9,
+          1,
+          "u8 enum EventSource"
+        ],
+        [
+          "flags",
+          10,
+          2,
+          "u16"
+        ],
+        [
+          "time_quality",
+          12,
+          1,
+          "u8 enum TimeQuality"
+        ],
+        [
+          "reserved",
+          13,
+          1,
+          "zero"
+        ],
+        [
+          "sample_index",
+          14,
+          8,
+          "u64; 0xFFFFFFFFFFFFFFFF=not applicable"
+        ],
+        [
+          "utc_epoch_seconds",
+          22,
+          8,
+          "u64; valid only when time_quality is valid"
+        ],
+        [
+          "utc_subsecond_nanoseconds",
+          30,
+          4,
+          "u32; 0..999999999"
+        ],
+        [
+          "assignment_id",
+          34,
+          8,
+          "opaque u64; zero if none"
+        ],
+        [
+          "session_id",
+          42,
+          8,
+          "opaque u64; zero if none"
+        ],
+        [
+          "segment_id",
+          50,
+          8,
+          "opaque u64; zero if none"
+        ],
+        [
+          "event_data_length",
+          58,
+          2,
+          "u16"
+        ],
+        [
+          "event_data",
+          60,
+          "variable",
+          "event-specific bounded bytes"
+        ]
+      ]
+    },
+    "live_ecg": {
+      "header_size": 23,
+      "fields": [
+        [
+          "frame_version",
+          0,
+          1,
+          "u8=1"
+        ],
+        [
+          "frame_type",
+          1,
+          1,
+          "u8=1 ECG"
+        ],
+        [
+          "flags",
+          2,
+          2,
+          "u16"
+        ],
+        [
+          "stream_id",
+          4,
+          4,
+          "u32"
+        ],
+        [
+          "packet_sequence",
+          8,
+          4,
+          "u32"
+        ],
+        [
+          "first_sample_index",
+          12,
+          8,
+          "u64"
+        ],
+        [
+          "sample_count",
+          20,
+          1,
+          "u8"
+        ],
+        [
+          "channel_count",
+          21,
+          1,
+          "u8"
+        ],
+        [
+          "sample_format",
+          22,
+          1,
+          "u8=1 signed24le"
+        ],
+        [
+          "payload",
+          23,
+          "variable",
+          "sample-major, channel-major, 3 bytes/sample; length=sample_count*channel_count*3"
+        ]
+      ]
+    },
+    "command_payloads": {
+      "GET_CAPABILITIES": "empty",
+      "GET_STATUS": "empty",
+      "SUBSCRIBE_LIVE": {
+        "size": 4,
+        "fields": [
+          [
+            "channel_mask",
+            0,
+            1,
+            "u8"
+          ],
+          [
+            "max_sample_frames_per_notification",
+            1,
+            1,
+            "u8; 0 means device default"
+          ],
+          [
+            "flags",
+            2,
+            2,
+            "u16; reserved zero"
+          ]
+        ]
+      },
+      "UNSUBSCRIBE_LIVE": "empty",
+      "GET_EVENT_HISTORY": {
+        "size": 6,
+        "fields": [
+          [
+            "first_event_sequence",
+            0,
+            4,
+            "u32"
+          ],
+          [
+            "max_events",
+            4,
+            2,
+            "u16; bounded by firmware"
+          ]
+        ]
+      },
+      "GET_RECORDING_STATE": "empty",
+      "START_RECORDING": {
+        "size": 2,
+        "fields": [
+          [
+            "reason_code",
+            0,
+            2,
+            "u16; enum defined by lifecycle contract"
+          ]
+        ]
+      },
+      "PAUSE_RECORDING": {
+        "size": 2,
+        "fields": [
+          [
+            "reason_code",
+            0,
+            2,
+            "u16"
+          ]
+        ]
+      },
+      "RESUME_RECORDING": {
+        "size": 2,
+        "fields": [
+          [
+            "reason_code",
+            0,
+            2,
+            "u16"
+          ]
+        ]
+      },
+      "STOP_RECORDING": {
+        "size": 2,
+        "fields": [
+          [
+            "reason_code",
+            0,
+            2,
+            "u16"
+          ]
+        ]
+      },
+      "GET_TIME_STATUS": "empty",
+      "SET_TIME": {
+        "size": 14,
+        "fields": [
+          [
+            "utc_epoch_seconds",
+            0,
+            8,
+            "u64"
+          ],
+          [
+            "utc_subsecond_nanoseconds",
+            8,
+            4,
+            "u32; 0..999999999"
+          ],
+          [
+            "time_quality",
+            12,
+            1,
+            "u8 enum TimeQuality"
+          ],
+          [
+            "time_source",
+            13,
+            1,
+            "u8 enum TimeSource"
+          ]
+        ]
+      },
+      "GET_CONFIGURATION": "empty",
+      "SET_CONFIGURATION": "versioned TLV; maximum 512 bytes; service-only; TLV registry required before implementation",
+      "AUTH_SESSION_START": "production security payload OPEN; do not guess",
+      "AUTH_SESSION_FINISH": "production security payload OPEN; do not guess",
+      "GET_PRESCRIPTION_STATUS": "empty",
+      "PROVISION_PRESCRIPTION": "signed prescription envelope; exact schema/cryptographic profile OPEN",
+      "GET_TRANSFER_STATUS": "empty status only; no historical transfer over BLE",
+      "AUTHORIZE_RECLAMATION": "disabled in BLE V1",
+      "GET_FIRMWARE_INFO": "empty",
+      "REQUEST_FOTA": "not implemented until approved"
+    }
+  },
+  "enum_baseline": {
+    "DeviceState": {
+      "0": "BOOTING",
+      "1": "READY",
+      "2": "ACTIVE",
+      "3": "SERVICE_REQUIRED",
+      "4": "FAULT"
+    },
+    "RecordingState": {
+      "0": "IDLE",
+      "1": "RECORDING",
+      "2": "PAUSED",
+      "3": "STOPPED_FINAL",
+      "4": "RECOVERY_REQUIRED"
+    },
+    "LeadMode": {
+      "0": "NONE",
+      "1": "ONE_LEAD",
+      "2": "THREE_LEAD"
+    },
+    "BatteryState": {
+      "0": "UNKNOWN",
+      "1": "NORMAL",
+      "2": "LOW_WARNING",
+      "3": "CRITICAL"
+    },
+    "StorageState": {
+      "0": "UNKNOWN",
+      "1": "NORMAL",
+      "2": "LOW_WARNING",
+      "3": "RESERVE_WARNING",
+      "4": "FULL_OR_STOP_REQUIRED",
+      "5": "FAULT"
+    },
+    "TimeQuality": {
+      "0": "INVALID",
+      "1": "RESTORED_UNVERIFIED",
+      "2": "VALIDATED"
+    },
+    "Severity": {
+      "0": "INFO",
+      "1": "WARNING",
+      "2": "ERROR",
+      "3": "CRITICAL"
+    },
+    "LiveStreamState": {
+      "0": "OFF",
+      "1": "ON",
+      "2": "DEGRADED",
+      "3": "MTU_UNSUPPORTED"
+    },
+    "EventSource": {
+      "0": "FIRMWARE",
+      "1": "AFE",
+      "2": "STORAGE",
+      "3": "POWER",
+      "4": "BLE",
+      "5": "AUTHORIZATION",
+      "6": "SERVICE"
+    }
+  },
+  "command_roles": {
+    "PATIENT_APP": [
+      "GET_CAPABILITIES",
+      "GET_STATUS",
+      "SUBSCRIBE_LIVE",
+      "UNSUBSCRIBE_LIVE",
+      "GET_EVENT_HISTORY",
+      "GET_RECORDING_STATE",
+      "GET_TIME_STATUS",
+      "GET_PRESCRIPTION_STATUS",
+      "START_RECORDING_IF_AUTHORIZED",
+      "PAUSE_RECORDING_IF_AUTHORIZED",
+      "RESUME_RECORDING_IF_AUTHORIZED",
+      "STOP_RECORDING_IF_AUTHORIZED"
+    ],
+    "SERVICE_APP": [
+      "PATIENT_APP_BASELINE_PERMISSIONS",
+      "GET_CONFIGURATION",
+      "SET_CONFIGURATION_IF_AUTHORIZED",
+      "SET_TIME_IF_AUTHORIZED",
+      "PROVISION_PRESCRIPTION_IF_AUTHORIZED",
+      "GET_FIRMWARE_INFO"
+    ],
+    "BLE_V1_DISABLED": [
+      "HISTORICAL_ECG_EXPORT",
+      "AUTHORIZE_RECLAMATION",
+      "PATIENT_REASSIGNMENT",
+      "PRODUCTION_FOTA_PENDING_APPROVAL"
+    ]
+  },
+  "limits": {
+    "max_logical_command_bytes": 512,
+    "command_fragment_timeout_ms": 5000,
+    "max_active_reassemblies_per_connection": 1,
+    "preferred_att_mtu": 247,
+    "minimum_live_att_mtu": 64,
+    "live_frame_header_bytes": 23,
+    "max_export_chunk_bytes_over_usb": 4096
+  },
+  "open_security_items": [
+    "production authorization handshake encoding",
+    "credential provisioning and revocation",
+    "offline authorization policy",
+    "prescription signing profile",
+    "production FOTA profile"
+  ]
+}
