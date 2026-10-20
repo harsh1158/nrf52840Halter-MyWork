@@ -1,10 +1,33 @@
-# HALTER Starter Project
+# HALTER - nRF52840 ECG Holter Firmware
 
-This is a new repository starter kit. There is no firmware implementation yet.
+New firmware repository. **No firmware behavior is implemented yet.** Nothing here is clinically validated, production-secure, or hardware-verified.
 
-1. Open this folder in Claude Code.
-2. Read `CLAUDE.md` and `HALTER_WBS_v0.1.md`.
-3. Paste `CLAUDE_FIRST_PROMPT.md` into Claude Code.
-4. Let Claude complete WBS 0.1 only, review its output, then authorize the next WBS item.
+## Layout
 
-The requirements and engineering handoff snapshot are under `docs/baseline/`. Do not silently edit these baseline documents; version any approved changes.
+| Path | Purpose |
+|---|---|
+| `src/`, `include/halter/` | Portable C logic (no Zephyr headers; thin platform layer later). |
+| `tests/host/` | Host-side unit, golden-vector and fault-injection tests. |
+| `firmware/` | Zephyr/NCS application. Empty until WBS 3.1 (needs verified board and SDK). |
+| `tools/` | Host-side helper and test tools. |
+| `docs/baseline/` | Controlled handoff snapshot. Do not edit; version approved changes. |
+| `docs/` | Working documents: plan, audit, evidence, manifest, traceability. |
+
+## Working documents
+
+- `CLAUDE.md`, `HALTER_WBS_v0.1.md` - rules and work breakdown (controlling).
+- `docs/development_plan.md` - working plan layered on the WBS.
+- `docs/baseline_manifest.md` - baseline document hashes.
+- `docs/environment_audit.md` - environment audit template (filled in at WBS 0.2).
+- `docs/traceability.md` - requirement-to-test status.
+
+## Conventions
+
+- Every public API returns an explicit error/status enum; uncertain storage or authorization state is never reported as success.
+- Explicit byte offsets and little-endian helpers; no native struct casts or implicit padding.
+- No secrets, patient data, SDK copies or build output in Git.
+- Test results are `PASS`, `FAIL` or `NOT RUN`.
+
+## Status
+
+WBS 0.1 (workspace). Next packages: 0.2 to 0.4, then 1.1, each after review.
