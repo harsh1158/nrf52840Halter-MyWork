@@ -2,7 +2,9 @@
 
 ## Project status
 
-This is a **new firmware project**; no existing HALTER firmware repository is available. Start from scratch and follow `HALTER_WBS_v0.1.md` in order. The immediate task is WBS 0.1 only, then stop for review. Do not attempt to implement the whole product in one pass.
+This is a **new firmware project**; no existing HALTER firmware exists. Follow `HALTER_WBS_v0.1.md` and `docs/development_plan.md`. WBS 0.1 (workspace) is complete. Work one package at a time and stop at each exit gate for review. Do not attempt to implement the whole product in one pass.
+
+Hardware integration proceeds one interface at a time (for example NAND on SPI first, then the next interface, then ADS1293), each gated on its own hardware evidence and bench test record before the next begins.
 
 ## Source of truth
 
