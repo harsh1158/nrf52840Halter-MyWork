@@ -1,6 +1,6 @@
 # Environment Audit (WBS 0.2)
 
-Date: 2026-10-21. Host-side read-only inspection; nothing installed or changed. Hardware tests: NOT RUN.
+Date: 2026-10-21. Initial inspection was read-only. NCS was then installed with owner approval (section 2). Hardware tests: NOT RUN.
 
 | Item | Command | Observed | Required / documented | Result |
 |---|---|---|---|---|
@@ -48,4 +48,58 @@ for t in west arm-none-eabi-gcc nrfutil nrfjprog JLinkExe openocd clang-format c
 ls -d ~/ncs ~/zephyr* ~/zephyr-sdk* /opt/zephyr* /opt/nordic* ~/.nrfutil ~/.west
 env | grep -iE 'zephyr|ncs|west'
 lsusb; ls /dev/ttyACM* /dev/ttyUSB*; id; df -h .
+```
+
+## 2. NCS installation (owner-approved 2026-10-21)
+
+User-level only; no sudo, no apt changes.
+
+| Step | Command | Result |
+|---|---|---|
+| nRF Util | download `https://files.nordicsemi.com/artifactory/swtools/external/nrfutil/executables/x86_64-unknown-linux-gnu/nrfutil` to `~/.local/bin` | nrfutil 8.2.1 (350d1fd 2026-08-11); SHA-256 `1cf4bd1d3d64f43a6b9602d8d8e8d647bec0d26d517ba72fd154f95546b50260` |
+| SDK manager | `nrfutil install sdk-manager` | OK |
+| SDK + toolchain | `nrfutil sdk-manager install v3.2.2` | OK; `~/ncs/v3.2.2`, toolchain `~/ncs/toolchains/927563c840`, ~13 GB |
+
+Newer NCS releases available at install time: v3.2.3-v3.2.6, v3.3.0-v3.3.4, v3.4.0, v3.4.1, v3.5.0-preview4. Baseline v3.2.2 installed as documented; moving versions is a separate decision.
+
+### Observed versions (inside `nrfutil sdk-manager toolchain launch --ncs-version v3.2.2 --`)
+
+| Item | Observed | Baseline | Result |
+|---|---|---|---|
+| NCS (`git -C nrf describe`) | v3.2.2 | v3.2.2 | MATCH |
+| Zephyr (`zephyr/VERSION`) | 4.2.99 (tag ncs-v3.2.2) | 4.2.99 | MATCH |
+| west | 1.4.0 | | |
+| Zephyr SDK / ARM GCC | Zephyr SDK 0.17.0, arm-zephyr-eabi-gcc 12.2.0 | | |
+| Toolchain CMake / Python | 3.21.0 / 3.12.4 (bundled; host CMake 4.2.3 and Python 3.14 not used for NCS) | | |
+
+### SDK source audit
+
+- **`jedec,spi-nand` (OQ-004):** no binding or driver found (`grep -rli "spi.nand|spinand"` over `zephyr/dts/bindings`, `zephyr/drivers/flash`, `nrf/drivers`: no hits). Per feasibility report, a **project-local SPI NAND driver** is required on this baseline.
+- **Board target candidate (OQ-001):** in-tree `zephyr/boards/others/promicro_nrf52840` exists, with variants `promicro_nrf52840/nrf52840` and `promicro_nrf52840/nrf52840/uf2`. Its doc describes it as "more of a board type than a unique board, based on Nice!Nano; also referred to as Pro Micro, Promicro, SuperMini nRF52840". Default pinctrl: UART0 TX P0.09 / RX P0.10; I2C0 SDA P1.00 / SCL P0.11; I2C1 SDA P1.04 / SCL P1.06; SPI2 SCK P1.01 / MOSI P1.02 / MISO P1.07. **These are the board definition's defaults, not verified HALTER wiring.** Adoption needs owner confirmation of the clone and its bootloader.
+
+## 3. Sample build checks (toolchain smoke test, not HALTER firmware)
+
+Build dirs in session scratchpad, not in the repo. Command form: `west build -p always -b <board> -d <dir> zephyr/samples/hello_world`.
+
+| Target | Build | Run | Notes |
+|---|---|---|---|
+| `nrf52840dk/nrf52840` | PASS (FLASH 23,736 B, RAM 6,528 B) | NOT RUN (no hardware) | Nordic DK reference build |
+| `promicro_nrf52840/nrf52840/uf2` | PASS (FLASH 47,452 B, RAM 15,544 B); `zephyr.uf2` produced | NOT RUN (no hardware) | Candidate target only |
+| `promicro_nrf52840/nrf52840` | PASS (FLASH 47,448 B of 1020 KB) | NOT RUN | |
+| `native_sim` (32-bit) | FAIL at link: `cannot find -lgcc` | | Host gcc 12 lacks 32-bit libgcc (gcc-multilib installed is for gcc 15). Fix would need a system package; not done |
+| `native_sim/native/64` | PASS | PASS: prints "Hello World! native_sim/native/64", NCS v3.2.2 / Zephyr v4.2.99 banner | Use this for Zephyr host simulation |
+| ztest (`samples/subsys/testsuite/integration`) via twister on `native_sim/native/64 --force-platform` | PASS (built) | twister marked "built only"; executable run directly: PROJECT EXECUTION SUCCESSFUL | Twister run mode for 64-bit native_sim to be configured in WBS 1.1/3.1 |
+
+### Remaining gaps
+
+1. 32-bit `native_sim`: needs a 32-bit libgcc matching host gcc (system package; ask first). Not needed if 64-bit is used.
+2. No flash/debug tool for the target yet; depends on how the clone is programmed (UF2 drag-drop vs SWD probe).
+3. User not in `dialout` group (needed for serial console once a board is attached).
+
+### Reproduce
+
+```
+nrfutil sdk-manager toolchain launch --ncs-version v3.2.2 --shell   # then, in ~/ncs/v3.2.2:
+west build -p always -b promicro_nrf52840/nrf52840/uf2 -d <out> zephyr/samples/hello_world
+west build -p always -b native_sim/native/64 -d <out> zephyr/samples/hello_world && <out>/hello_world/zephyr/zephyr.exe
 ```
