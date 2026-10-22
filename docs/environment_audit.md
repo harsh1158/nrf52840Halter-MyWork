@@ -103,3 +103,8 @@ nrfutil sdk-manager toolchain launch --ncs-version v3.2.2 --shell   # then, in ~
 west build -p always -b promicro_nrf52840/nrf52840/uf2 -d <out> zephyr/samples/hello_world
 west build -p always -b native_sim/native/64 -d <out> zephyr/samples/hello_world && <out>/hello_world/zephyr/zephyr.exe
 ```
+
+## 4. Decisions (2026-10-22)
+
+- Zephyr host simulation uses `native_sim/native/64`. 32-bit `native_sim` not pursued; no system package installed.
+- Owner added user to `dialout`.

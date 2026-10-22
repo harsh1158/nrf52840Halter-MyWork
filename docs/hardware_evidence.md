@@ -30,9 +30,9 @@ Evidence levels: **Verified** (measured or read from the device/schematic), **Ow
 | Bus | SPI | Owner-stated | Owner, 2026-10-21 |
 | Part | Alliance AS5F38G04SND-08LIN (candidate) | Doc | Baseline Hardware Feasibility Report v0.2 |
 | Fitted part / revision | Not confirmed | Unknown | Read JEDEC ID and parameter page on hardware (OQ-003) |
-| WP# / HOLD# | Not connected to MCU | Owner-stated, 2026-10-22 | Pin-level state (tied high, pulled up, or floating) on the NAND module must be confirmed; driver must not rely on HOLD/WP control and must not use quad mode |
+| WP# / HOLD# | Not connected to MCU; wired to inactive level at the NAND | Owner-stated, 2026-10-22 | Driver must not rely on HOLD/WP control and must not use quad mode |
 | Geometry (datasheet Rev 3.2) | 4096 + 256 B/page, 64 pages/block, 4096 blocks, min 4016 valid | Doc | Datasheet via feasibility report |
-| Pins | CS 24, MOSI 22, MISO 20, CLK 17 (owner numbering). Interpreted as P0.24 / P0.22 / P0.20 / P0.17, all nice!nano header pins; **port (P0 vs P1) to be confirmed** | Owner-stated, 2026-10-22 | Differs from board DTS spi2 defaults (P1.01/P1.02/P1.07); overlay required |
+| Pins | CS 24, MOSI 22, MISO 20, CLK 17 (owner numbering). P0.24 / P0.22 / P0.20 / P0.17 (owner accepted this reading, 2026-10-22). Hardware check on first bring-up | Owner-stated, 2026-10-22 | Differs from board DTS spi2 defaults (P1.01/P1.02/P1.07); overlay required |
 | SPI instance and clock | Not chosen; start 8 MHz per baseline | Unknown | |
 | Supply / decoupling | Not provided | Unknown | |
 
