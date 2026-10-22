@@ -8,7 +8,7 @@ Evidence levels: **Verified** (measured or read from the device/schematic), **Ow
 
 | Item | Value | Level | Source |
 |---|---|---|---|
-| Board | "nRF52840 ProMicro" (Pro Micro form-factor clone) | Owner-stated | Owner, 2026-10-21 |
+| Board | nice!nano-compatible nRF52840 ProMicro; enumerates as USB `239a:00b3` "Adafruit nice!nano" | Owner-stated | Owner `lsusb` output, 2026-10-22 (Claude's host showed no board attached) |
 | Reference page | https://docs.cirkitdesigner.com/component/e9b8dcef-d1fb-4a4d-bd41-64945332dd64/nrf52840-promicro | Doc | Cirkit Designer component page |
 | Vendor / manufacturer | Not stated on reference page | Unknown | |
 | Board revision | Not stated | Unknown | |
@@ -17,9 +17,9 @@ Evidence levels: **Verified** (measured or read from the device/schematic), **Ow
 | Native USB | "Native USB support"; connector type not stated | Doc | Reference page. Routing to the MCU's USB D+/D- not verified (OQ-008) |
 | Exposed interfaces (labels) | TXO/RXI, SCK/MOSI/MISO, SDA/SCL, RST, 18 digital, A0-A5 | Doc | Reference page |
 | Label-to-GPIO (P0.xx/P1.xx) map | Not given | Unknown | Owner will provide pins later |
-| Power | 5 V via USB, or 3.7 V Li-Po; 3V3 regulated output; VUSB pin | Doc | Reference page. No charger details |
-| Bootloader | Not stated | Unknown | Many ProMicro clones ship a UF2 bootloader; not assumed |
-| Zephyr board target | Candidate: in-tree `promicro_nrf52840/nrf52840[/uf2]` (NCS v3.2.2), described as a Nice!Nano-based board type | Doc | Builds pass (environment audit section 3). Not adopted until owner confirms the clone and bootloader |
+| Power | USB-powered for development | Owner-stated, 2026-10-22 | Battery operation and coin-cell vs Li-Po still open (OQ-009); no battery measurements possible on USB power |
+| Bootloader | Adafruit nRF52 UF2 bootloader (nice!nano), implied by USB ID `239a:00b3` | Owner-stated | Bootloader version and SoftDevice presence still to read from `INFO_UF2.TXT` |
+| Zephyr board target | `promicro_nrf52840/nrf52840/uf2` (in-tree, NCS v3.2.2, Nice!Nano-based) | Owner-confirmed board type, 2026-10-22 | Adopted for WBS 3.1. Board DTS enables uart0, i2c0, i2c1, spi2, usbd and an LED on P0.15; HALTER overlay must override spi2 pins and disable unused buses |
 | Debug access (SWD pads) | Not stated | Unknown | |
 
 ## 2. NAND
@@ -30,8 +30,9 @@ Evidence levels: **Verified** (measured or read from the device/schematic), **Ow
 | Bus | SPI | Owner-stated | Owner, 2026-10-21 |
 | Part | Alliance AS5F38G04SND-08LIN (candidate) | Doc | Baseline Hardware Feasibility Report v0.2 |
 | Fitted part / revision | Not confirmed | Unknown | Read JEDEC ID and parameter page on hardware (OQ-003) |
+| WP# / HOLD# | Not connected to MCU | Owner-stated, 2026-10-22 | Pin-level state (tied high, pulled up, or floating) on the NAND module must be confirmed; driver must not rely on HOLD/WP control and must not use quad mode |
 | Geometry (datasheet Rev 3.2) | 4096 + 256 B/page, 64 pages/block, 4096 blocks, min 4016 valid | Doc | Datasheet via feasibility report |
-| Pins (SCK/MOSI/MISO/CS, WP#, HOLD#) | Not provided | Unknown | Owner to provide |
+| Pins | CS 24, MOSI 22, MISO 20, CLK 17 (owner numbering). Interpreted as P0.24 / P0.22 / P0.20 / P0.17, all nice!nano header pins; **port (P0 vs P1) to be confirmed** | Owner-stated, 2026-10-22 | Differs from board DTS spi2 defaults (P1.01/P1.02/P1.07); overlay required |
 | SPI instance and clock | Not chosen; start 8 MHz per baseline | Unknown | |
 | Supply / decoupling | Not provided | Unknown | |
 
