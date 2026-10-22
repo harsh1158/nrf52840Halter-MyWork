@@ -103,3 +103,11 @@ These are recorded in `docs/hardware_evidence.md`; the baseline Open Questions f
 ### Exit gate
 
 No unresolved contradiction in the first portable milestone's record layout (storage page): **PASS**, conditional on approval of candidate values S-1 to S-9 before WBS 1.2 golden vectors. B-1, B-2 and U-1 are real protocol issues to resolve before WBS 1.5.
+
+### Addendum (2026-10-22)
+
+| ID | Type | Finding |
+|---|---|---|
+| R-1 | C | Embedded SRS EMB-BLE-003 to 005 describe stored-recording transfer and resume under "BLE and command security". A214 (confirmed) makes USB the sole historical-export path. The SRS revision note says the newer decision register governs, so these are read as applying to USB export. |
+
+Draft specifications closing S-1..S-9, B-1..B-5 and U-1..U-3 are in `docs/specs/` (NAND Layout v0.5, BLE ICD v0.3, USB ICD v0.2). They are candidates for review, not baseline.
