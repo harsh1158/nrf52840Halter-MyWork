@@ -31,3 +31,75 @@ Snapshot of `docs/baseline/` taken at WBS 0.1 (2026-10-21). Handoff package self
 
 - Root copies of `CLAUDE.md`, `CLAUDE_FIRST_PROMPT.md`, `CLAUDE_START_HERE.md`, `HALTER_New_Project_Setup_Guide_v0.1.md` and `HALTER_WBS_v0.1.md` are byte-identical to the baseline copies at this snapshot.
 - Root `README.md` is project-specific and intentionally differs from `docs/baseline/README.md`.
+
+## WBS 0.4 contradiction check (2026-10-22)
+
+Scope: Storage Format Spec v0.4, Storage Verification Plan v0.1, Decision Register v0.5 (A126/A128/A202-A218), Firmware Architecture v0.2, Feasibility Report v0.2, Readiness Checklist v0.1, BLE ICD v0.2 and Wire Schema v0.1, USB ICD v0.1, Product Requirements, Android SRS. Method: manual reading plus scripted checks of the BLE schema (field contiguity, declared sizes, enum references). Baseline files were not edited.
+
+Classification: **C** = contradiction between documents, **G** = gap (value needed for implementation is undefined), **N** = note.
+
+### Storage page (blocks WBS 1.2)
+
+Arithmetic verified, consistent across all documents:
+- Header fields sum to 84 bytes; offsets 0 / 84 / 4080 / 4084 / 4088; total 4,096.
+- CRC input = header (84) + payload area (3,996) + commit signature (4) + sequence echo (8) = 4,092 bytes. The CRC field (4084..4087) sits between signature and echo, so CRC input is two ranges: [0, 4084) and [4088, 4096).
+- 3,924 = 1,308 one-channel samples x 3 = 436 three-channel frames x 9. 3,924 + 72 = 3,996.
+- CRC-32/IEEE parameters identical in Storage Spec and USB ICD.
+
+| ID | Type | Finding | Proposed resolution (needs approval) |
+|---|---|---|---|
+| S-1 | G | Header `magic` value not defined. | ASCII `HLPG` (`48 4C 50 47`), distinct from USB frame magic `HLTR`. |
+| S-2 | G | Commit signature value not defined. | Fixed 4-byte constant ASCII `HCMT` (`48 43 4D 54`); never 0x00000000 or 0xFFFFFFFF. |
+| S-3 | G | `format_version` value not defined. | `0x0001`; `header_size` must equal 84. |
+| S-4 | G | `record_type` values not defined. | `0x01` = ECG transaction; all others reserved/rejected until metadata records are specified. |
+| S-5 | G | `lead_mode` values not defined for storage. | Reuse BLE `LeadMode` enum: 1 = ONE_LEAD (1 channel), 2 = THREE_LEAD (3 channels); 0 rejected in a stored record. |
+| S-6 | G | Encoding/codec ID registry required by spec section 13 (A218) but not given. | `0x01` = RAW24 (same value as BLE `sample_format`); 0 and unknown IDs rejected. |
+| S-7 | G | `flags` bits not defined. | All bits reserved zero in v1; non-zero rejected. |
+| S-8 | G | Content of payload-area bytes beyond `payload_length` defined only for the full-page case ("remaining 72 bytes"). A short final transaction leaves more than 72 unused bytes. | All payload-area bytes from `payload_length` to 3,995 are 0xFF and are checked on read; mismatch rejects the page. |
+| S-9 | G | `timebase epoch` (4 bytes) meaning not defined. | Counter identifying the monotonic tick domain; increments whenever the tick base restarts (for example each boot). Serializer treats it as opaque u32 until lifecycle work defines it. |
+| S-10 | N | Validity rules implied but not listed together. | Accept only if: magic, version, header_size, record_type, flags, lead_mode, encoding valid; 0 < sample_count; payload_length <= 3,924; RAW24 payload_length == sample_count x channels x 3; padding 0xFF; signature; echo == header sequence; CRC. ECC handled by the driver layer. |
+| S-11 | N | Storage Spec has two sections numbered 13. | Editorial only. |
+
+No contradiction found. S-1 to S-9 must be fixed (as candidate values) before golden vectors in WBS 1.2.
+
+### BLE (affects WBS 1.5, not 1.2)
+
+Schema check: command header 10, result header 12, capabilities 20, device_status 72, time_anchor 28, event 60 + variable, live ECG 23 + variable. All fields contiguous, sizes match declarations. All 22 command names in the schema match the ICD opcode registry.
+
+| ID | Type | Finding |
+|---|---|---|
+| B-1 | C | Fragment envelope byte 0 (fragment version = 1) and command header byte 0 (`protocol_major` = 1) are identical; both are written to Command RX, so a receiver cannot tell a fragment from an unfragmented command. Needs a protocol decision (for example a distinct first-byte value, or always using the envelope). Fragment envelope also absent from the JSON schema. |
+| B-2 | C | Live ECG payload order is described as "sample-major, then channel-major" (ICD) and "sample-major, channel-major" (schema), which is self-contradictory. Storage spec says three-channel frames are interleaved. Proposed: interleaved by sample frame (s0c0 s0c1 s0c2 s1c0 ...). |
+| B-3 | G | `SET_TIME.time_source` references enum `TimeSource`, which is not in `enum_baseline`. |
+| B-4 | G | `device_status` (72 bytes) and `event` (60 + data) do not fit in one notification at the 64-byte minimum MTU (61-byte value). Reads can use long read; notifications cannot. Needs a rule (minimum MTU for status/event notifications, or a compact form). |
+| B-5 | G | `event.total_length` is u8, so header + `event_data` is capped at 255 bytes (event data <= 195), while `event_data_length` is u16. Needs the bound stated. |
+| B-6 | N | ICD section 7 says the time sub-second field is "microseconds or an explicitly specified fractional field"; schema and ICD 15.7 use nanoseconds. Schema governs per ICD 15.1. |
+| B-7 | N | ICD says `GET_EVENT_HISTORY` paging payload is TBD; schema defines a 6-byte payload. Schema governs. |
+| B-8 | N | Opcode values and result codes exist only in the ICD prose, not the JSON schema. Generated constants (plan C4) will combine both sources and test them against each other. |
+| B-9 | N | `FACTORY_TOOL` role exists in the ICD but not in schema `command_roles`. |
+
+### USB (affects WBS 1.5 and 7.2)
+
+Arithmetic verified: header 32 bytes; chunk metadata 4+8+2+4 = 18; max frame 32 + 4,114 + 4 = 4,150.
+
+| ID | Type | Finding |
+|---|---|---|
+| U-1 | G | Response frames are not defined: no response frame types (other than `EXPORT_DATA` and `ERROR`) and no rule for when to use `ERROR` vs a non-zero `status_code` in a response with the request's frame type. |
+| U-2 | G | Payload layouts for HELLO, GET_DEVICE_INFO, LIST_RECORDINGS, BEGIN_EXPORT, READ_EXPORT_CHUNK, ACK_VERIFIED_CHUNK, GET_TRANSFER_STATUS, FINALIZE_EXPORT, CANCEL_TRANSFER and GET_EVENT_HISTORY are not defined. Only the frame header and EXPORT_DATA metadata can be golden-tested now. |
+| U-3 | G | Export archive format is a separate artifact that does not exist yet. |
+| U-4 | N | BLE and USB result codes reuse numeric values with different meanings (e.g. 0x0100). Keep separate enums. |
+
+### Decision register and requirements
+
+No contradictions found. A212 (30-day gate) is explicitly superseded by A218; A214 (BLE live only, USB export) and A217 (no erase during acquisition) are consistent with all ICDs, SRS and Android SRS.
+
+### Evidence that has changed since the baseline
+
+- OQ-002: one NAND device fitted (owner, 2026-10-21). Single-device capacity figures apply.
+- OQ-001: board is nice!nano-compatible, target `promicro_nrf52840/nrf52840/uf2` (owner, 2026-10-22).
+- OQ-004: no `jedec,spi-nand` in NCS v3.2.2; project-local driver (A206) applies.
+These are recorded in `docs/hardware_evidence.md`; the baseline Open Questions file is not edited.
+
+### Exit gate
+
+No unresolved contradiction in the first portable milestone's record layout (storage page): **PASS**, conditional on approval of candidate values S-1 to S-9 before WBS 1.2 golden vectors. B-1, B-2 and U-1 are real protocol issues to resolve before WBS 1.5.
