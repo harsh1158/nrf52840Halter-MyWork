@@ -14,3 +14,7 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Page size validation and NAND geometry validation | NAND v0.6 s4 | tests/host/test_page.c | host | PASS |
 | Refuse to mount on NAND ID/geometry mismatch | NAND v0.6 s7 | storage (WBS 2.2) | sim | NOT RUN |
 | NAND ECC status checked before decode | NAND v0.6 s4.5 | driver (WBS 4.1) | hardware | NOT RUN |
+| NAND model: one program per page, block erase, factory bad blocks (violations counted) | WBS 2.1; Storage Spec s8, s12 | tests/host/test_nand_sim.c | sim | PASS (2026-10-23) |
+| NAND model: P_FAIL/E_FAIL, ECC corrected/uncorrectable, timeout with completed/torn/not-started outcome | WBS 2.1; Storage Spec s6, s8 | tests/host/test_nand_sim.c | sim | PASS |
+| NAND model: power cut during program/erase; torn page never decodes as valid (200 seeds, 2 KB and 4 KB) | WBS 2.1; NAND v0.6 s4.5 | tests/host/test_nand_sim.c | sim | PASS |
+| Simulator timing model (8 MHz SPI, datasheet busy times) | WBS 2.1 | tests/host/test_nand_sim.c | sim | PASS (model only; real timing NOT RUN) |

@@ -33,11 +33,16 @@ add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
 target_include_directories(halter_core PUBLIC include)
 target_compile_options(halter_core PRIVATE ${HALTER_WARNINGS})
 
+# Host-only simulation models; never part of firmware.
+add_library(halter_sim STATIC src/sim/nand_sim.c)
+target_link_libraries(halter_sim PUBLIC halter_core)
+target_compile_options(halter_sim PRIVATE ${HALTER_WARNINGS})
+
 enable_testing()
 
 function(halter_host_test name)
     add_executable(${name} tests/host/${name}.c)
-    target_link_libraries(${name} PRIVATE halter_core)
+    target_link_libraries(${name} PRIVATE halter_core halter_sim)
     target_include_directories(${name} PRIVATE tests/host)
     target_compile_options(${name} PRIVATE ${HALTER_WARNINGS})
     target_compile_definitions(${name} PRIVATE
@@ -48,6 +53,7 @@ endfunction()
 halter_host_test(test_smoke)
 halter_host_test(test_crc32_raw24)
 halter_host_test(test_page)
+halter_host_test(test_nand_sim)
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")

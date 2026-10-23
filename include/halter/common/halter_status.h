@@ -17,7 +17,8 @@ typedef enum {
     HALTER_ERR_UNSUPPORTED,  /* valid but unsupported value (e.g. encoding) */
     HALTER_ERR_STATE,        /* operation not allowed in current state */
     HALTER_ERR_UNCERTAIN,    /* outcome unknown; caller must not assume success */
-    HALTER_ERR_ERASED        /* storage page is blank (all 0xFF); not data */
+    HALTER_ERR_ERASED,       /* storage page is blank (all 0xFF); not data */
+    HALTER_ERR_IO            /* device reported failure (e.g. NAND P_FAIL/E_FAIL) */
 } halter_status_t;
 
 #endif /* HALTER_STATUS_H */
