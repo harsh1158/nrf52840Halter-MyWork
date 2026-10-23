@@ -56,6 +56,7 @@ halter_host_test(test_crc32_raw24)
 halter_host_test(test_page)
 halter_host_test(test_nand_sim)
 halter_host_test(test_storage)
+halter_host_test(test_power_fail)
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")

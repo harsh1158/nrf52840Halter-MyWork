@@ -21,6 +21,7 @@ typedef struct {
     uint32_t page;
     uint32_t tag;
     uint8_t type;
+    uint32_t erase_gen; /* erase count of the page's block when written */
 } fx_ref_t;
 
 static struct {
@@ -43,12 +44,12 @@ static const halter_nand_geometry_t fx_geometries[FX_GEOMETRY_COUNT] = {
      .min_good_blocks = 28u},
 };
 
-static void fx_select_geometry(size_t i)
+static inline void fx_select_geometry(size_t i)
 {
     fx.geo = fx_geometries[i];
 }
 
-static void fx_setup(uint32_t seed)
+static inline void fx_setup(uint32_t seed)
 {
     fx.nand = halter_nand_sim_create(&fx.geo, seed);
     fx.kv = halter_kv_sim_create();
@@ -58,7 +59,7 @@ static void fx_setup(uint32_t seed)
                               halter_kv_sim_store(fx.kv));
 }
 
-static void fx_teardown(void)
+static inline void fx_teardown(void)
 {
     halter_nand_sim_destroy(fx.nand);
     halter_kv_sim_destroy(fx.kv);
@@ -66,14 +67,14 @@ static void fx_teardown(void)
     fx.kv = NULL;
 }
 
-static void fx_format(void)
+static inline void fx_format(void)
 {
     halter_status_t s = halter_storage_format(&fx.st);
     CHECK_EQ(s, HALTER_OK);
 }
 
 /* Simulated reset: RAM state lost, devices powered again, mount runs recovery. */
-static halter_status_t fx_remount(halter_storage_recovery_t *rep)
+static inline halter_status_t fx_remount(halter_storage_recovery_t *rep)
 {
     halter_nand_sim_power_on(fx.nand);
     halter_kv_sim_power_on(fx.kv);
@@ -82,14 +83,14 @@ static halter_status_t fx_remount(halter_storage_recovery_t *rep)
     return halter_storage_mount(&fx.st, rep);
 }
 
-static void fx_fill_samples(uint32_t tag)
+static inline void fx_fill_samples(uint32_t tag)
 {
     for (uint32_t i = 0; i < sizeof(fx.samples); i++) {
         fx.samples[i] = (uint8_t)(tag * 31u + i);
     }
 }
 
-static halter_page_header_t fx_ecg_header(uint32_t tag)
+static inline halter_page_header_t fx_ecg_header(uint32_t tag)
 {
     halter_page_header_t h;
     memset(&h, 0, sizeof(h));
@@ -104,17 +105,19 @@ static halter_page_header_t fx_ecg_header(uint32_t tag)
     return h;
 }
 
-static void fx_add_ref(uint8_t type, uint32_t tag)
+static inline void fx_add_ref(uint8_t type, uint32_t tag)
 {
     if (fx.ref_count < FX_MAX_REFS) {
         fx.refs[fx.ref_count].page = fx.st.last_page;
         fx.refs[fx.ref_count].tag = tag;
         fx.refs[fx.ref_count].type = type;
+        fx.refs[fx.ref_count].erase_gen =
+            halter_nand_sim_erase_count(fx.nand, fx.st.last_page / fx.geo.pages_per_block);
         fx.ref_count++;
     }
 }
 
-static halter_status_t fx_write_ecg_opt(bool allow_reserve)
+static inline halter_status_t fx_write_ecg_opt(bool allow_reserve)
 {
     uint32_t tag = fx.tag++;
     halter_page_header_t h = fx_ecg_header(tag);
@@ -127,17 +130,17 @@ static halter_status_t fx_write_ecg_opt(bool allow_reserve)
     return s;
 }
 
-static halter_status_t fx_write_ecg(void)
+static inline halter_status_t fx_write_ecg(void)
 {
     return fx_write_ecg_opt(false);
 }
 
-static halter_status_t fx_write_ecg_reserve(void)
+static inline halter_status_t fx_write_ecg_reserve(void)
 {
     return fx_write_ecg_opt(true);
 }
 
-static halter_status_t fx_write_event(uint8_t n, halter_page_header_t *out)
+static inline halter_status_t fx_write_event(uint8_t n, halter_page_header_t *out)
 {
     uint32_t tag = fx.tag++;
     halter_page_header_t h;
@@ -163,13 +166,23 @@ static halter_status_t fx_write_event(uint8_t n, halter_page_header_t *out)
     return s;
 }
 
-/* Every acknowledged page is still on the device, valid, and holds its own data. */
-static int fx_verify_all(void)
+/* Every acknowledged page is still on the device, valid, and holds its own data.
+ * Only exception: an EVENT page whose ring block was later erased (oldest events
+ * dropped by design while stopped). An ECG page has no exception. */
+static inline int fx_verify_all(void)
 {
     static uint8_t buf[HALTER_NAND_PAGE_SIZE_MAX];
     halter_nand_t dev = halter_nand_sim_device(fx.nand);
     int ok = 1;
     for (uint32_t i = 0; i < fx.ref_count; i++) {
+        uint32_t blk = fx.refs[i].page / fx.geo.pages_per_block;
+        if (halter_nand_sim_erase_count(fx.nand, blk) != fx.refs[i].erase_gen) {
+            if (fx.refs[i].type != HALTER_PAGE_TYPE_EVENT) {
+                fprintf(stderr, "ref %u: ECG block %u was erased\n", (unsigned)i, (unsigned)blk);
+                ok = 0;
+            }
+            continue;
+        }
         halter_nand_ecc_t ecc;
         halter_page_header_t h;
         const uint8_t *s = NULL;
@@ -193,13 +206,13 @@ static int fx_verify_all(void)
     return ok;
 }
 
-static uint64_t fx_violations(void)
+static inline uint64_t fx_violations(void)
 {
     return halter_nand_sim_stats(fx.nand).violations;
 }
 
 /* V1: ECG and reserve blocks are erased only by format (exactly once if good). */
-static int fx_ecg_blocks_erased_once(void)
+static inline int fx_ecg_blocks_erased_once(void)
 {
     for (uint32_t b = fx.st.reserve[0]; b < fx.geo.block_count; b++) {
         if (halter_nand_sim_erase_count(fx.nand, b) > 1u) {
@@ -209,7 +222,7 @@ static int fx_ecg_blocks_erased_once(void)
     return 1;
 }
 
-static uint32_t fx_ring_erase_count_max(void)
+static inline uint32_t fx_ring_erase_count_max(void)
 {
     uint32_t m = 0;
     for (unsigned i = 0; i < HALTER_STORAGE_RING_BLOCKS; i++) {

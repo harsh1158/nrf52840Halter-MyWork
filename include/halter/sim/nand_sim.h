@@ -64,6 +64,8 @@ void halter_nand_sim_timeout_next(halter_nand_sim_t *sim, halter_sim_timeout_out
  * HALTER_ERR_STATE until halter_nand_sim_power_on().
  */
 void halter_nand_sim_power_cut_after(halter_nand_sim_t *sim, uint32_t n);
+/* As above, but the interrupted operation had already completed (cut before verify). */
+void halter_nand_sim_power_cut_after_complete(halter_nand_sim_t *sim, uint32_t n);
 void halter_nand_sim_power_on(halter_nand_sim_t *sim);
 
 /* Inspection for tests. */

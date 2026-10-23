@@ -21,6 +21,7 @@ struct halter_nand_sim {
     bool timeout_pending;
     halter_sim_timeout_outcome_t timeout_outcome;
     bool cut_armed;
+    bool cut_completes;
     uint32_t cut_countdown;
     bool powered_off;
     halter_sim_timing_t timing;
@@ -119,7 +120,8 @@ static bool intercept(halter_nand_sim_t *s, bool *torn, bool *complete, halter_s
         if (s->cut_countdown == 0u) {
             s->cut_armed = false;
             s->powered_off = true;
-            *torn = true;
+            *torn = !s->cut_completes;
+            *complete = s->cut_completes;
             *st = HALTER_ERR_UNCERTAIN;
             return true;
         }
@@ -352,6 +354,14 @@ void halter_nand_sim_timeout_next(halter_nand_sim_t *sim, halter_sim_timeout_out
 void halter_nand_sim_power_cut_after(halter_nand_sim_t *sim, uint32_t n)
 {
     sim->cut_armed = true;
+    sim->cut_completes = false;
+    sim->cut_countdown = n;
+}
+
+void halter_nand_sim_power_cut_after_complete(halter_nand_sim_t *sim, uint32_t n)
+{
+    sim->cut_armed = true;
+    sim->cut_completes = true;
     sim->cut_countdown = n;
 }
 

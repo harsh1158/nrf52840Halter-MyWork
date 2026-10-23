@@ -6,7 +6,7 @@ New firmware repository. **No firmware behavior is implemented yet.** Nothing he
 
 | Path | Purpose |
 |---|---|
-| `src/<module>/`, `include/halter/<module>/` | Portable C logic by module: `common/` (status, version), `util/` (little-endian, CRC-32, RAW24), `flash/` (NAND page format). Later: `storage/`, `ble/`, `usb/`, `afe/`. No Zephyr headers. |
+| `src/<module>/`, `include/halter/<module>/` | Portable C logic by module: `common/` (status, version), `util/` (little-endian, CRC-32, RAW24), `flash/` (NAND page format, geometry, device interface), `storage/` (engine, metadata store interface), `sim/` (host-only NAND and internal-flash models). Later: `ble/`, `usb/`, `afe/`. No Zephyr headers. |
 | `tests/host/` | Host-side unit, golden-vector and fault-injection tests. |
 | `firmware/` | Zephyr/NCS application. Empty until WBS 3.1 (needs verified board and SDK). |
 | `tools/` | Host-side helper and test tools. |
@@ -49,4 +49,4 @@ Zephyr builds (from WBS 3.1) use NCS v3.2.2: see `docs/environment_audit.md`.
 
 ## Status
 
-WBS 0.1 to 0.4, 1.1 and 1.2 (with 1.3 helpers) done. Draft specs for review in `docs/specs/`. Next: WBS 1.2.
+WBS 0.1 to 0.4, 1.1 to 1.3, 2.1 to 2.3 done (host/simulation only). See `docs/fault_injection_report.md`. Draft specs for review in `docs/specs/`. Next: WBS 1.2.

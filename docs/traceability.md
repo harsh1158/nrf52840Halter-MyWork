@@ -27,3 +27,5 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Event ring: sequence assignment, full while recording (no erase), oldest erased when stopped | NAND v0.6 s5 | tests/host/test_storage.c | sim | PASS |
 | Internal-flash metadata lost -> rebuilt from NAND, sequences restored | Policy 4c; NAND v0.6 s7 | tests/host/test_storage.c | sim | PASS |
 | NAND geometry mismatch -> mount refused, no writes | NAND v0.6 s7 | tests/host/test_storage.c | sim | PASS |
+| Power cut at every NAND program/erase (torn and completed) and every internal-flash write: no violations, no invalid page accepted, no acknowledged page lost, no ECG erase, sequences continue | WBS 2.3; A126/A204/A217 | tests/host/test_power_fail.c; docs/fault_injection_report.md | sim | PASS (538 recoveries) |
+| One-page + 8-frame loss budget including acquisition staging | A207 / NAND v0.6 s8 | acquisition (WBS 4.2/5.2) | hardware | NOT RUN |
