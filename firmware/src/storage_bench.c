@@ -155,6 +155,13 @@ int halter_storage_bench(void)
         return -EIO;
     }
 
+#ifdef CONFIG_HALTER_STORAGE_BENCH_RESET
+    /* One-shot reset build: forget the format so the next bench build reformats. */
+    int cr = halter_kv_nvs_clear();
+    LOG_WRN("bench reset: internal-flash metadata cleared (rc %d). Flash the bench build next.", cr);
+    return cr;
+#endif
+
     uint8_t phase = PHASE_A, fmt[32];
     size_t len = 0;
     (void)g_kv.ops->read(g_kv.ctx, KEY_BENCH_PHASE, &phase, 1, &len);
@@ -225,7 +232,7 @@ int halter_storage_bench(void)
                 LOG_INF("phase C: %u pages written this boot (last tag %u), max write %u us",
                         n + 1u, next + n, g_write_max_us);
             }
-            k_msleep(10); /* slow enough to unplug mid-write */
+            k_msleep(100); /* about 1 minute for 512 pages: time to unplug mid-write */
         }
         LOG_INF("phase C: done, %u pages this boot, next tag %u; ECG blocks free %u", n, next + n,
                 halter_storage_ecg_blocks_free(&g_st));

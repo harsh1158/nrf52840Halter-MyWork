@@ -71,3 +71,8 @@ int halter_kv_nvs_init(halter_kv_t *kv)
     }
     return rc;
 }
+
+int halter_kv_nvs_clear(void)
+{
+    return nvs_clear(&g_fs);
+}

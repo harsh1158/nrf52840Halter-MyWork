@@ -40,3 +40,7 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | No page programmed twice during bench (tracked per page) | CLAUDE.md integrity rules | firmware/src/nand_bench.c | hardware | PASS |
 | Programming does not alter bad-block marker (spare byte 0) | Datasheet s14 | firmware/src/nand_bench.c | hardware | PASS |
 | Busy-time measurement at chip level (without polling overhead) | OQ-005, OQ-019 | logic analyser | hardware | NOT RUN |
+| NVS key-value store on internal storage_partition (32 KB) | NAND v0.6 s6, D-8 | firmware/src/kv_nvs.c | hardware | PASS (2026-10-23) |
+| Full-chip format on hardware; factory-bad untouched | WBS 4.2 | firmware/src/storage_bench.c | hardware | PASS |
+| Fill ECG region to full on hardware; full refuses writes, reserve untouched; recovery after reboots; all 261,120 pages verified | WBS 4.2; policy 4d | firmware/src/storage_bench.c | hardware | PASS |
+| Page write time incl. read-back verify within 32 ms staging budget | A207 / NAND v0.6 s8 | firmware/src/storage_bench.c | hardware | PASS (max 17.1 ms; acquisition-side staging NOT RUN) |

@@ -37,4 +37,11 @@ config HALTER_STORAGE_BENCH
 	  Formats the NAND on first run, then writes and verifies pages across
 	  reboots and power cuts. Bench use only.
 
+config HALTER_STORAGE_BENCH_RESET
+	bool "Bench reset: clear internal-flash metadata and stop"
+	depends on HALTER_STORAGE_BENCH
+	help
+	  One-shot build used between bench runs. The next storage bench
+	  build then formats the NAND again.
+
 source "Kconfig.zephyr"
