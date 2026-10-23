@@ -26,6 +26,7 @@ set(HALTER_CORE_SOURCES
     src/common/halter_version.c
     src/util/crc32.c
     src/util/raw24.c
+    src/flash/nand_geometry.c
     src/flash/page.c
 )
 add_library(halter_core STATIC ${HALTER_CORE_SOURCES})

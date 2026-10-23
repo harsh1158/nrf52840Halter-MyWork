@@ -26,8 +26,12 @@ enum {
     OFF_ACCEL_Y = 26,
     OFF_ACCEL_Z = 28, /* EVENT page: must be 0 */
     OFF_MISSED = 30,
-    OFF_SIGNATURE = HALTER_PAGE_TRAILER_OFFSET,
-    OFF_SEQ_ECHO = HALTER_PAGE_TRAILER_OFFSET + 2,
+};
+
+/* Trailer offsets relative to the trailer start. */
+enum {
+    TRL_SIGNATURE = 0,
+    TRL_SEQ_ECHO = 2,
 };
 
 #define MODE_LEAD_MASK 0x03u
@@ -52,7 +56,26 @@ static int percent_ok(uint8_t v)
 }
 
 /* Header rules shared by encode and decode. *samples_len receives the payload size. */
-static halter_status_t check_header(const halter_page_header_t *h, size_t *samples_len)
+uint32_t halter_page_max_events(uint32_t page_size)
+{
+    if (!halter_page_size_valid(page_size)) {
+        return 0;
+    }
+    uint32_t fit = HALTER_PAGE_BODY_SIZE(page_size) / HALTER_EVENT_SIZE;
+    return fit < HALTER_PAGE_MAX_EVENTS ? fit : HALTER_PAGE_MAX_EVENTS;
+}
+
+uint32_t halter_page_max_frames(uint32_t page_size, uint8_t lead_mode)
+{
+    unsigned channels = halter_page_channels(lead_mode);
+    if (!halter_page_size_valid(page_size) || channels == 0u) {
+        return 0;
+    }
+    return HALTER_PAGE_BODY_SIZE(page_size) / (channels * HALTER_RAW24_BYTES);
+}
+
+static halter_status_t check_header(const halter_page_header_t *h, uint32_t page_size,
+                                    size_t *samples_len)
 {
     if ((h->status & HALTER_STATUS_RESERVED_MASK) != 0u || !percent_ok(h->battery_percent) ||
         !percent_ok(h->flash_good_percent) || h->epoch_ms > 999u) {
@@ -81,7 +104,7 @@ static halter_status_t check_header(const halter_page_header_t *h, size_t *sampl
         return HALTER_ERR_FORMAT;
     }
 
-    if (payload + (size_t)h->event_count * HALTER_EVENT_SIZE > HALTER_PAGE_BODY_SIZE) {
+    if (payload + (size_t)h->event_count * HALTER_EVENT_SIZE > HALTER_PAGE_BODY_SIZE(page_size)) {
         return HALTER_ERR_LENGTH;
     }
     *samples_len = payload;
@@ -95,9 +118,9 @@ static void read_event(const uint8_t *p, halter_event_t *ev)
     ev->data = halter_get_le32(p + 4);
 }
 
-static size_t event_offset(uint8_t event_count, unsigned index)
+static size_t event_offset(uint32_t page_size, uint8_t event_count, unsigned index)
 {
-    return HALTER_PAGE_TRAILER_OFFSET - (size_t)event_count * HALTER_EVENT_SIZE +
+    return HALTER_PAGE_TRAILER_OFFSET(page_size) - (size_t)event_count * HALTER_EVENT_SIZE +
            (size_t)index * HALTER_EVENT_SIZE;
 }
 
@@ -129,14 +152,17 @@ static halter_status_t check_events(const halter_page_header_t *h, const halter_
 
 halter_status_t halter_page_encode(const halter_page_header_t *hdr, const uint8_t *samples,
                                    size_t samples_len, const halter_event_t *events,
-                                   uint8_t *out, size_t out_len)
+                                   uint8_t *out, uint32_t page_size)
 {
-    if (hdr == NULL || out == NULL || out_len != HALTER_PAGE_SIZE ||
+    if (!halter_page_size_valid(page_size)) {
+        return HALTER_ERR_LENGTH;
+    }
+    if (hdr == NULL || out == NULL ||
         (samples == NULL && samples_len != 0u) || (events == NULL && hdr->event_count != 0u)) {
         return HALTER_ERR_ARG;
     }
     size_t expected = 0;
-    halter_status_t st = check_header(hdr, &expected);
+    halter_status_t st = check_header(hdr, page_size, &expected);
     if (st != HALTER_OK) {
         return st;
     }
@@ -148,7 +174,7 @@ halter_status_t halter_page_encode(const halter_page_header_t *hdr, const uint8_
         return st;
     }
 
-    memset(out, 0xFF, HALTER_PAGE_SIZE);
+    memset(out, 0xFF, page_size);
     halter_put_le16(out + OFF_MAGIC, HALTER_PAGE_MAGIC);
     out[OFF_VERSION] = HALTER_PAGE_VERSION;
     out[OFF_TYPE] = hdr->page_type;
@@ -177,15 +203,17 @@ halter_status_t halter_page_encode(const halter_page_header_t *hdr, const uint8_
         memcpy(out + HALTER_PAGE_HEADER_SIZE, samples, samples_len);
     }
     for (unsigned i = 0; i < hdr->event_count; i++) {
-        uint8_t *p = out + event_offset(hdr->event_count, i);
+        uint8_t *p = out + event_offset(page_size, hdr->event_count, i);
         halter_put_le16(p, events[i].code);
         halter_put_le16(p + 2, events[i].time_ref);
         halter_put_le32(p + 4, events[i].data);
     }
 
-    halter_put_le16(out + OFF_SIGNATURE, HALTER_PAGE_SIGNATURE);
-    halter_put_le16(out + OFF_SEQ_ECHO, hdr->page_sequence);
-    halter_put_le32(out + HALTER_PAGE_CRC_OFFSET, halter_crc32(out, HALTER_PAGE_CRC_OFFSET));
+    uint8_t *trailer = out + HALTER_PAGE_TRAILER_OFFSET(page_size);
+    halter_put_le16(trailer + TRL_SIGNATURE, HALTER_PAGE_SIGNATURE);
+    halter_put_le16(trailer + TRL_SEQ_ECHO, hdr->page_sequence);
+    halter_put_le32(out + HALTER_PAGE_CRC_OFFSET(page_size),
+                    halter_crc32(out, HALTER_PAGE_CRC_OFFSET(page_size)));
     return HALTER_OK;
 }
 
@@ -199,28 +227,29 @@ static int all_ff(const uint8_t *p, size_t len)
     return 1;
 }
 
-halter_status_t halter_page_decode(const uint8_t *page, size_t page_len,
+halter_status_t halter_page_decode(const uint8_t *page, uint32_t page_size,
                                    halter_page_header_t *hdr, const uint8_t **samples,
                                    size_t *samples_len)
 {
     if (page == NULL || hdr == NULL || samples == NULL || samples_len == NULL) {
         return HALTER_ERR_ARG;
     }
-    if (page_len != HALTER_PAGE_SIZE) {
+    if (!halter_page_size_valid(page_size)) {
         return HALTER_ERR_LENGTH;
     }
-    if (all_ff(page, HALTER_PAGE_SIZE)) {
+    if (all_ff(page, page_size)) {
         return HALTER_ERR_ERASED;
     }
 
     /* Integrity first: a torn or corrupted page is reported as such. */
+    const uint8_t *trailer = page + HALTER_PAGE_TRAILER_OFFSET(page_size);
     uint16_t seq = halter_get_le16(page + OFF_PAGE_SEQ);
-    if (halter_get_le16(page + OFF_SIGNATURE) != HALTER_PAGE_SIGNATURE ||
-        halter_get_le16(page + OFF_SEQ_ECHO) != seq) {
+    if (halter_get_le16(trailer + TRL_SIGNATURE) != HALTER_PAGE_SIGNATURE ||
+        halter_get_le16(trailer + TRL_SEQ_ECHO) != seq) {
         return HALTER_ERR_SIGNATURE;
     }
-    if (halter_get_le32(page + HALTER_PAGE_CRC_OFFSET) !=
-        halter_crc32(page, HALTER_PAGE_CRC_OFFSET)) {
+    if (halter_get_le32(page + HALTER_PAGE_CRC_OFFSET(page_size)) !=
+        halter_crc32(page, HALTER_PAGE_CRC_OFFSET(page_size))) {
         return HALTER_ERR_CRC;
     }
 
@@ -259,20 +288,20 @@ halter_status_t halter_page_decode(const uint8_t *page, size_t page_len,
     }
 
     size_t payload = 0;
-    halter_status_t st = check_header(&h, &payload);
+    halter_status_t st = check_header(&h, page_size, &payload);
     if (st != HALTER_OK) {
         return st;
     }
 
     size_t fill_start = HALTER_PAGE_HEADER_SIZE + payload;
-    size_t fill_end = event_offset(h.event_count, 0);
+    size_t fill_end = event_offset(page_size, h.event_count, 0);
     if (!all_ff(page + fill_start, fill_end - fill_start)) {
         return HALTER_ERR_FORMAT;
     }
 
     halter_event_t events[HALTER_PAGE_MAX_EVENTS];
     for (unsigned i = 0; i < h.event_count; i++) {
-        read_event(page + event_offset(h.event_count, i), &events[i]);
+        read_event(page + event_offset(page_size, h.event_count, i), &events[i]);
     }
     st = check_events(&h, events);
     if (st != HALTER_OK) {
@@ -285,15 +314,16 @@ halter_status_t halter_page_decode(const uint8_t *page, size_t page_len,
     return HALTER_OK;
 }
 
-halter_status_t halter_page_get_event(const uint8_t *page, const halter_page_header_t *hdr,
-                                      unsigned index, halter_event_t *ev)
+halter_status_t halter_page_get_event(const uint8_t *page, uint32_t page_size,
+                                      const halter_page_header_t *hdr, unsigned index,
+                                      halter_event_t *ev)
 {
-    if (page == NULL || hdr == NULL || ev == NULL) {
+    if (page == NULL || hdr == NULL || ev == NULL || !halter_page_size_valid(page_size)) {
         return HALTER_ERR_ARG;
     }
     if (index >= hdr->event_count) {
         return HALTER_ERR_ARG;
     }
-    read_event(page + event_offset(hdr->event_count, index), ev);
+    read_event(page + event_offset(page_size, hdr->event_count, index), ev);
     return HALTER_OK;
 }

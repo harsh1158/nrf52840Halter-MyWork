@@ -39,6 +39,8 @@ Estimates only, before runtime bad blocks and event space.
 
 ## 4. Page format (ECG and EVENT pages)
 
+**Page-size independent.** `P` is the page size from the NAND geometry (power of two, 2,048 to 16,384). The header (32 bytes) and trailer (8 bytes) are fixed; only the body size `P - 40` changes. Offsets below are shown for the fitted part (`P` = 4,096); trailer fields sit at `P - 8`. Code takes `P` as a parameter (`include/halter/flash/nand_geometry.h`); golden vectors exist for 2 KB and 4 KB pages.
+
 All little-endian, serialized field by field.
 
 ### 4.1 Header (32 bytes)
@@ -77,13 +79,13 @@ All little-endian, serialized field by field.
 | 6 | Gap: samples missing immediately before frame 0 |
 | 7 | Reserved, 0 |
 
-### 4.3 Body (bytes 32 to 4087)
+### 4.3 Body (bytes 32 to P - 9)
 
 ```
 32 ............ sample frames, packed from the start
 .............. 0xFF fill
-4088 - 8*n .... n events (event_count), packed against the trailer
-4088 .......... trailer
+P-8 - 8*n ..... n events (event_count), packed against the trailer
+P-8 ........... trailer
 ```
 
 **Sample frame:** one RAW24 sample per channel (3 bytes, signed, little-endian), channels in the order recorded in the session metadata. Frame size 3 bytes (one channel) or 9 bytes (three channels). No per-frame counter (D-7).
@@ -98,7 +100,7 @@ All little-endian, serialized field by field.
 | 2 | 2 | time_ref: ECG page = frame index k; EVENT page = seconds after page epoch |
 | 4 | 4 | data (code-specific) |
 
-**Rules:** `32 + sample_count * frame_size + 8 * event_count <= 4088`; every byte between samples and events is 0xFF. EVENT pages hold up to 507 events. The sum of `missed` in the page's ACQUISITION_GAP events must equal `missed_count`.
+**Rules:** `32 + sample_count * frame_size + 8 * event_count <= P - 8`; every byte between samples and events is 0xFF. A page holds at most `min(255, (P - 40) / 8)` events (`event_count` is one byte): 255 at 4 KB, 251 at 2 KB. The sum of `missed` in the page's ACQUISITION_GAP events must equal `missed_count`.
 
 ### 4.4 Trailer (8 bytes)
 
@@ -106,11 +108,11 @@ All little-endian, serialized field by field.
 |---:|---:|---|
 | 4088 | 2 | commit_signature `48 43` ('HC') |
 | 4090 | 2 | page_sequence echo |
-| 4092 | 4 | CRC-32/IEEE over bytes 0..4091 |
+| 4092 | 4 | CRC-32/IEEE over bytes 0..4091 (in general 0..P-5) |
 
 ### 4.5 Validity
 
-Clarifications applied in code (WBS 1.2, 2026-10-23): events are stored in ascending order ending at byte 4087 (event i at `4088 - 8*(n - i)`); an ECG page has `sample_count >= 1`; `battery_percent` and `flash_good_percent` must be 0-100 or 255; `epoch_ms` <= 999; ECG event `time_ref` < `sample_count`; ACQUISITION_GAP `data` >= 1 and only in ECG pages; event code 0 is invalid. Decoder checks signature/echo and CRC before field rules, so damaged pages report as integrity failures.
+Clarifications applied in code (WBS 1.2, 2026-10-23): events are stored in ascending order ending at byte P-9 (event i at `P - 8 - 8*(n - i)`); an ECG page has `sample_count >= 1`; `battery_percent` and `flash_good_percent` must be 0-100 or 255; `epoch_ms` <= 999; ECG event `time_ref` < `sample_count`; ACQUISITION_GAP `data` >= 1 and only in ECG pages; event code 0 is invalid. Decoder checks signature/echo and CRC before field rules, so damaged pages report as integrity failures.
 
 A page is accepted only if: no uncorrectable ECC; magic, version, page_type, mode valid; reserved bytes zero; length rule in 4.3 holds and fill bytes are 0xFF; signature correct; echo equals header `page_sequence`; CRC matches. All-0xFF page = erased. Anything else = invalid, never reprogrammed, reported as a gap.
 
@@ -125,10 +127,10 @@ A page is accepted only if: no uncorrectable ECC; magic, version, page_type, mod
 ## 5. Events
 
 - **Recording:** new events are held in RAM and written in the next ECG page (about every 1.6-4.1 s). On power loss, at most one page of events is lost, the same as samples.
-- **Not recording:** events are buffered in RAM and written as an EVENT page to the ring when 507 are pending, when a critical event occurs, or before `time_ref` would exceed 65,535 s.
+- **Not recording:** events are buffered in RAM and written as an EVENT page to the ring when a page's maximum (255 at 4 KB) is pending, when a critical event occurs, or before `time_ref` would exceed 65,535 s.
 - **Every event is also copied to the ring** (batched in RAM, written as full EVENT pages). The ring is the event history served over BLE and USB; ECG-page events keep their exact frame position. Audit and critical events (start, stop, pause, resume, time correction, authorization, export, storage/RTC faults) flush a ring page immediately, so they survive power loss and ECG reclamation. Other ring copies may be lost on power loss; their ECG-page copy remains.
 - A ring page holds events of one session only; a session change flushes the page.
-- **Ring:** 4 blocks, about 129,000 events. Erasing the oldest ring block is allowed only while acquisition is stopped (A217).
+- **Ring:** 4 blocks, about 65,000 events at 4 KB pages (4 x 64 x 255). (Corrected 2026-10-23: earlier text said 507 per page, but `event_count` is one byte.) Erasing the oldest ring block is allowed only while acquisition is stopped (A217).
 
 ### 5.1 EVENT page header use
 
@@ -140,7 +142,7 @@ EVENT pages use the common header with: `mode` 0, `sample_count` 0, `missed_coun
 
 | Key | Record | Size | Written when |
 |---|---|---|---|
-| 0x01 | format: layout version, NAND ID, event ring and reserve block numbers | ~16 B | format |
+| 0x01 | format: layout version, NAND ID, page size, spare size, pages per block, block count, event ring and reserve block numbers | ~28 B | format |
 | 0x02 | checkpoint: current ECG block u16, current event block u16, page_sequence u16, recording_state u8, lead_mode u8, session_id u32, next_event_sequence u32, session_frames u32, session_missed u32, flags u16, reserved u16 | 28 B | every 8th ECG block close, every state change |
 | 0x03 | bad-block list (u16 per block) | <= 200 B | factory scan, runtime bad block |
 | 0x04 | configuration (TLV registry, v0.5 section 7) | < 256 B | accepted config change |
@@ -154,7 +156,7 @@ EVENT pages use the common header with: `mode` 0, `sample_count` 0, `missed_coun
 
 ## 7. Recovery after reset
 
-1. Read the format and checkpoint records from internal flash.
+1. Read the format and checkpoint records from internal flash. If the NAND ID or geometry read from the chip differs from the format record, **do not mount**: report a storage fault and wait for an authorized service action. A different or unknown NAND part is never written.
 2. From the checkpoint's current ECG block, read pages forward (up to 8 blocks) until the first erased page. Validate each page. If a block is full, continue to the next block in allocation order.
 3. Resume at the first erased page. Restore `page_sequence` from the last valid page.
 4. Duplicate detection: two consecutive valid pages with the same `page_sequence` and identical CRC are one page. Order is physical position, not `page_sequence` (which wraps).
