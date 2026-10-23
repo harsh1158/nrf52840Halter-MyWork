@@ -20,6 +20,7 @@ New firmware repository. **No firmware behavior is implemented yet.** Nothing he
 - `docs/baseline_manifest.md` - baseline document hashes.
 - `docs/environment_audit.md` - environment audit template (filled in at WBS 0.2).
 - `docs/traceability.md` - requirement-to-test status.
+- `docs/specs/` - draft NAND layout, BLE ICD and USB ICD (candidates for review).
 
 ## Conventions
 
@@ -28,6 +29,24 @@ New firmware repository. **No firmware behavior is implemented yet.** Nothing he
 - No secrets, patient data, SDK copies or build output in Git.
 - Test results are `PASS`, `FAIL` or `NOT RUN`.
 
+## Host build and tests
+
+```
+tools/check.sh            # gcc, gcc + ASan/UBSan, clang, clang + libFuzzer stub; build output in build/
+```
+
+Single build:
+
+```
+cmake -S . -B build/gcc -G Ninja
+cmake --build build/gcc
+ctest --test-dir build/gcc --output-on-failure
+```
+
+Options: `-DHALTER_SANITIZE=ON`, `-DHALTER_FUZZ=ON` (needs `CC=clang`), `-DHALTER_WERROR=OFF`.
+
+Zephyr builds (from WBS 3.1) use NCS v3.2.2: see `docs/environment_audit.md`.
+
 ## Status
 
-WBS 0.1 (workspace). Next packages: 0.2 to 0.4, then 1.1, each after review.
+WBS 0.1 to 0.4 and 1.1 done. Draft specs for review in `docs/specs/`. Next: WBS 1.2.
