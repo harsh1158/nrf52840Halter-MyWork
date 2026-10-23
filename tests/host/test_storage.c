@@ -175,6 +175,13 @@ static void test_storage_full_and_reserve(void)
         written++;
     }
     CHECK_EQ(s, HALTER_ERR_FULL);
+    /* Recovery with the ECG region full must report full before any write fails. */
+    {
+        halter_storage_recovery_t r0;
+        CHECK_EQ(fx_remount(&r0), HALTER_OK);
+        CHECK(fx.st.ecg_full);
+        CHECK_EQ(halter_storage_ecg_blocks_free(&fx.st), 0);
+    }
     uint32_t ecg_blocks = fx.geo.block_count - HALTER_STORAGE_RING_BLOCKS - HALTER_STORAGE_RESERVE_BLOCKS;
     CHECK_EQ(written, ecg_blocks * fx.geo.pages_per_block);
     CHECK_EQ(halter_storage_ecg_blocks_free(&fx.st), 0);

@@ -31,7 +31,9 @@ static void wait_for_console(void)
     if (!device_is_ready(console)) {
         return;
     }
-    for (int waited = 0; waited < CONSOLE_WAIT_MS; waited += 50) {
+    /* Bench builds wait for the host indefinitely so no result line is lost. */
+    const bool forever = IS_ENABLED(CONFIG_HALTER_STORAGE_BENCH);
+    for (int waited = 0; forever || waited < CONSOLE_WAIT_MS; waited += 50) {
         uint32_t dtr = 0;
         if (uart_line_ctrl_get(console, UART_LINE_CTRL_DTR, &dtr) == 0 && dtr != 0u) {
             k_msleep(100); /* let the host finish opening */
@@ -53,16 +55,28 @@ static bool crc_self_test(void)
  * Adafruit UF2 bootloader (GPREGRET magic 0x57), as with Arduino-style boards. */
 #define UF2_BOOTLOADER_MAGIC 0x57u
 
-static void check_bootloader_request(const struct device *console)
+/* Own thread, so the request works whatever main is doing (including long bench runs). */
+static void bootloader_request_thread(void *a, void *b, void *c)
 {
-    uint32_t baud = 0;
-    if (uart_line_ctrl_get(console, UART_LINE_CTRL_BAUD_RATE, &baud) == 0 && baud == 1200u) {
-        LOG_WRN("1200-baud touch: rebooting to UF2 bootloader");
+    ARG_UNUSED(a);
+    ARG_UNUSED(b);
+    ARG_UNUSED(c);
+    const struct device *console = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
+    for (;;) {
+        uint32_t baud = 0;
+        if (device_is_ready(console) &&
+            uart_line_ctrl_get(console, UART_LINE_CTRL_BAUD_RATE, &baud) == 0 && baud == 1200u) {
+            LOG_WRN("1200-baud touch: rebooting to UF2 bootloader");
+            k_msleep(100);
+            nrf_power_gpregret_set(NRF_POWER, 0, UF2_BOOTLOADER_MAGIC);
+            sys_reboot(SYS_REBOOT_COLD);
+        }
         k_msleep(100);
-        nrf_power_gpregret_set(NRF_POWER, 0, UF2_BOOTLOADER_MAGIC);
-        sys_reboot(SYS_REBOOT_COLD);
     }
 }
+
+K_THREAD_DEFINE(bootloader_request, 1024, bootloader_request_thread, NULL, NULL, NULL,
+                K_LOWEST_APPLICATION_THREAD_PRIO, 0, 0);
 #endif
 
 int main(void)
@@ -82,19 +96,17 @@ int main(void)
     extern int halter_nand_bench(void);
     (void)halter_nand_bench();
 #endif
+#ifdef CONFIG_HALTER_STORAGE_BENCH
+    extern int halter_storage_bench(void);
+    (void)halter_storage_bench();
+#endif
 
     if (!gpio_is_ready_dt(&led) || gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE) != 0) {
         LOG_ERR("LED not available");
     }
 
-    const struct device *console = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
     uint32_t tick = 0;
     for (;;) {
-#ifdef CONFIG_HALTER_ENGINEERING_BUILD
-        check_bootloader_request(console);
-#else
-        (void)console;
-#endif
         if ((tick % 5u) == 0u) {
             (void)gpio_pin_toggle_dt(&led);
         }

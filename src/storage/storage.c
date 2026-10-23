@@ -609,7 +609,8 @@ halter_status_t halter_storage_mount(halter_storage_t *st, halter_storage_recove
     if (start == NONE) {
         st->ecg_block = NONE;
     }
-    st->ecg_full = st->ecg_block == NONE;
+    /* A cursor in the reserve means the ECG region is full (reserve is for safe stop). */
+    st->ecg_full = st->ecg_block == NONE || is_reserve(st, st->ecg_block);
 
     block_scan_t ring;
     memset(&ring, 0, sizeof(ring));

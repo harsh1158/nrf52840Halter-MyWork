@@ -25,4 +25,16 @@ config HALTER_NAND_BENCH
 	  Erases and programs a fixed set of test blocks at every boot.
 	  Bench use only; enable explicitly with -DCONFIG_HALTER_NAND_BENCH=y.
 
+config HALTER_STORAGE_BENCH
+	bool "DESTRUCTIVE storage engine bench at boot (formats the whole NAND)"
+	default n
+	select SPI
+	select FLASH
+	select FLASH_MAP
+	select NVS
+	select FLASH_PAGE_LAYOUT
+	help
+	  Formats the NAND on first run, then writes and verifies pages across
+	  reboots and power cuts. Bench use only.
+
 source "Kconfig.zephyr"

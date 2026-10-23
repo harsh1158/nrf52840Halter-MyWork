@@ -6,7 +6,8 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 uf2="${1:-$root/build/fw/zephyr/zephyr.uf2}"
-tty="${2:-/dev/ttyACM0}"
+tty="${2:-$(ls /dev/ttyACM* 2>/dev/null | tail -n1)}"
+tty="${tty:-/dev/ttyACM0}"
 
 find_drive() { findmnt -rn -o TARGET -S LABEL=NICENANO 2>/dev/null | head -n1; }
 
@@ -28,8 +29,9 @@ echo "bootloader: $(head -n1 "$drive/INFO_UF2.TXT")"
 cp "$uf2" "$drive/" && sync
 echo "copied $(basename "$uf2"); waiting for app"
 for _ in $(seq 1 40); do
-    if [ -e "$tty" ] && [ -z "$(find_drive || true)" ]; then
-        echo "app enumerated on $tty"
+    app_tty="$(ls /dev/ttyACM* 2>/dev/null | tail -n1)"
+    if [ -n "$app_tty" ] && [ -z "$(find_drive || true)" ]; then
+        echo "app enumerated on $app_tty"
         exit 0
     fi
     sleep 0.5

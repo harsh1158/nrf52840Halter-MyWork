@@ -14,9 +14,12 @@ target_sources(app PRIVATE
     ${HALTER_ROOT}/src/flash/nand_geometry.c
     ${HALTER_ROOT}/src/flash/page.c
     ${HALTER_ROOT}/src/flash/onfi.c
+    ${HALTER_ROOT}/src/storage/storage.c
     src/main.c
 )
 target_include_directories(app PRIVATE src)
 target_sources(app PRIVATE src/drivers/spi_nand.c)
 target_sources_ifdef(CONFIG_HALTER_NAND_PROBE app PRIVATE src/nand_probe.c)
 target_sources_ifdef(CONFIG_HALTER_NAND_BENCH app PRIVATE src/nand_bench.c)
+target_sources_ifdef(CONFIG_NVS app PRIVATE src/kv_nvs.c)
+target_sources_ifdef(CONFIG_HALTER_STORAGE_BENCH app PRIVATE src/storage_bench.c)
