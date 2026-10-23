@@ -44,3 +44,5 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Full-chip format on hardware; factory-bad untouched | WBS 4.2 | firmware/src/storage_bench.c | hardware | PASS |
 | Fill ECG region to full on hardware; full refuses writes, reserve untouched; recovery after reboots; all 261,120 pages verified | WBS 4.2; policy 4d | firmware/src/storage_bench.c | hardware | PASS |
 | Page write time incl. read-back verify within 32 ms staging budget | A207 / NAND v0.6 s8 | firmware/src/storage_bench.c | hardware | PASS (max 17.1 ms; acquisition-side staging NOT RUN) |
+| Recovery after real power cut (USB unplug): no acknowledged page lost, sequence continues | WBS 4.2; A126 | firmware/src/storage_bench.c | hardware | PASS (1 cut, between writes) |
+| Power cut during NAND program on hardware: at most one torn page | WBS 4.2; A126 | firmware/src/storage_bench.c | hardware | NOT RUN |
