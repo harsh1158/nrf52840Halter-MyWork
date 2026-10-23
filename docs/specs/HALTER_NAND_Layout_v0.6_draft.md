@@ -3,7 +3,7 @@
 **Document ID:** HALTER-NAND-LAYOUT-001
 **Version:** 0.6 draft (supersedes v0.5 draft)
 **Date:** 2026-10-23
-**Status:** Candidate. Owner decisions D-1 to D-6 (section 10) applied. Changes approved baseline decisions A202/A207 and the NAND metadata journal of Storage Spec v0.4; recorded in `docs/baseline_manifest.md`. Not hardware-validated.
+**Status:** Candidate. Owner decisions D-1 to D-8 (section 10) applied. Changes approved baseline decisions A202/A207 and the NAND metadata journal of Storage Spec v0.4; recorded in `docs/baseline_manifest.md`. Not hardware-validated.
 
 ## 1. Device
 
@@ -28,14 +28,14 @@ Good blocks in ascending order, skipping bad blocks:
 
 Allocation is in ascending physical order, so the write order of pages is the physical order. Recovery relies on this (section 7).
 
-### 3.1 Capacity estimate (RAW24 with 1-byte frame sequence, 250 SPS, no events)
+### 3.1 Capacity estimate (RAW24, 250 SPS, no events)
 
 | Mode | Bytes/frame | Frames/page | Seconds/page | Seconds/block | Days (4,010 ECG blocks) |
 |---|---|---|---|---|---|
-| One channel | 4 | 1,014 | 4.056 | 259.6 | 12.0 |
-| Three channel | 10 | 405 | 1.620 | 103.7 | 4.8 |
+| One channel | 3 | 1,352 | 5.408 | 346.1 | 16.1 |
+| Three channel | 9 | 450 | 1.800 | 115.2 | 5.3 |
 
-Estimates only, before runtime bad blocks and event space. Without the per-frame sequence byte, one channel would be 16.1 days (decision D-2 trades this for per-frame tracking).
+Estimates only, before runtime bad blocks and event space.
 
 ## 4. Page format (ECG and EVENT pages)
 
@@ -62,7 +62,7 @@ All little-endian, serialized field by field.
 | 24 | 2 | accel_x | i16, motion sensor raw, at frame 0 |
 | 26 | 2 | accel_y | i16 |
 | 28 | 2 | accel_z | i16 |
-| 30 | 2 | reserved | 0 |
+| 30 | 2 | missed_count | samples missed by acquisition during this page (hardware count, section 4.6); 0 for EVENT pages |
 
 ### 4.2 Status bits
 
@@ -86,9 +86,9 @@ All little-endian, serialized field by field.
 4088 .......... trailer
 ```
 
-**Sample frame:** `frame_seq u8`, then one RAW24 sample per channel (3 bytes, signed, little-endian), channels in the order recorded in the session metadata. Frame size 4 bytes (one channel) or 10 bytes (three channels). `frame_seq` increments by 1 per acquired frame and wraps at 255; it continues across pages.
+**Sample frame:** one RAW24 sample per channel (3 bytes, signed, little-endian), channels in the order recorded in the session metadata. Frame size 3 bytes (one channel) or 9 bytes (three channels). No per-frame counter (D-7).
 
-**Frame timestamp:** frame `k` in a page = `epoch_seconds.epoch_ms + k * 4 ms` (250 SPS nominal). Because `frame_seq` wraps every 256 frames (1.024 s) and a page holds up to 1,014 frames, the timestamp uses the frame position `k`. `frame_seq` detects skipped frames: if it does not increase by exactly 1 from one frame to the next, a gap occurred and is reported, never filled.
+**Frame timestamp:** for frame `k` in a page, `t = epoch_seconds.epoch_ms + (k + m) * 4 ms`, where `m` is the total of `missed` in ACQUISITION_GAP events of this page whose `time_ref <= k`. Missing samples are never filled in.
 
 **Event (8 bytes):**
 
@@ -98,7 +98,7 @@ All little-endian, serialized field by field.
 | 2 | 2 | time_ref: ECG page = frame index k; EVENT page = seconds after page epoch |
 | 4 | 4 | data (code-specific) |
 
-**Rules:** `32 + sample_count * frame_size + 8 * event_count <= 4088`; every byte between samples and events is 0xFF. EVENT pages hold up to 507 events.
+**Rules:** `32 + sample_count * frame_size + 8 * event_count <= 4088`; every byte between samples and events is 0xFF. EVENT pages hold up to 507 events. The sum of `missed` in the page's ACQUISITION_GAP events must equal `missed_count`.
 
 ### 4.4 Trailer (8 bytes)
 
@@ -112,6 +112,14 @@ All little-endian, serialized field by field.
 
 A page is accepted only if: no uncorrectable ECC; magic, version, page_type, mode valid; reserved bytes zero; length rule in 4.3 holds and fill bytes are 0xFF; signature correct; echo equals header `page_sequence`; CRC matches. All-0xFF page = erased. Anything else = invalid, never reprogrammed, reported as a gap.
 
+### 4.6 Missed-sample tracking (D-7)
+
+- The ADS1293 DRDY pin is counted in hardware: GPIOTE event on DRDY, routed by PPI to a TIMER in counter mode. The count does not depend on the CPU.
+- Firmware counts samples actually read. `missed = DRDY count - samples read`, checked at every sample read.
+- When `missed` increases, firmware adds an ACQUISITION_GAP event (code 0x0204) to the current page: `time_ref` = index of the first frame after the gap, `data` = number of samples missed. The page header `missed_count` is the total for the page; status bit 6 marks a gap before frame 0.
+- Lost or invalid pages show as a jump in `page_sequence`.
+- Exact pin assignment for DRDY is open (ADS1293 wiring, OQ-007).
+
 ## 5. Events
 
 - **Recording:** new events are held in RAM and written in the next ECG page (about every 1.6-4.1 s). On power loss, at most one page of events is lost, the same as samples.
@@ -124,27 +132,29 @@ A page is accepted only if: no uncorrectable ECC; magic, version, page_type, mod
 | Key | Record | Size | Written when |
 |---|---|---|---|
 | 0x01 | format: layout version, NAND ID, event ring and reserve block numbers | ~16 B | format |
-| 0x02 | checkpoint: current ECG block u16, current event block u16, page_sequence u16, session_id u32, recording_state u8, lead_mode u8, frame_seq u8, flags u8 | 16 B | block close, state change |
+| 0x02 | checkpoint: current ECG block u16, current event block u16, page_sequence u16, session_id u32, recording_state u8, lead_mode u8, flags u16 | 16 B | every 8th ECG block close, every state change |
 | 0x03 | bad-block list (u16 per block) | <= 200 B | factory scan, runtime bad block |
 | 0x04 | configuration (TLV registry, v0.5 section 7) | < 256 B | accepted config change |
 | 0x10+n | session record: session_id, start epoch, first/last ECG block, channel order, export state | 24 B | session start/stop/export |
 
-**Wear estimate:** at three channels a block closes every 104 s, about 830 checkpoint writes per day. Partition size to be chosen so wear stays within the internal flash endurance (10,000 cycles) for the product life; to be sized in WBS 2.x.
-
-**Risk R-IF-1:** an internal flash page erase stalls the CPU for up to about 85 ms, about 21 samples at 250 SPS. Use Zephyr's nRF partial-erase support and measure the worst stall before use during acquisition (bench test).
+**No internal flash erase while recording (D-8).** Flash bits can only be reset by erasing a whole 4 KB page, and an erase stalls the CPU for up to about 85 ms (about 21 samples). Therefore:
+- The checkpoint is written every 8th ECG block close (every 15.4 min at three channels, 46 min at one channel) and on every state change. Recovery scans forward at most 8 blocks (512 page headers) from the checkpoint.
+- Before recording starts, the store must have enough erased space for the whole recording: about 100 checkpoint writes per day at three channels, under 16 KB for a full recording including session and event bookkeeping. Proposed partition: 32 KB.
+- Garbage collection (erase) runs only while recording is stopped. If the store runs short during recording, firmware performs the safe stop rather than erase.
+- Measure the actual write timing on the board (bench test).
 
 ## 7. Recovery after reset
 
 1. Read the format and checkpoint records from internal flash.
-2. From the checkpoint's current ECG block, read pages forward until the first erased page. Validate each page. If the block is full, continue to the next block in allocation order.
-3. Resume at the first erased page. Restore `page_sequence` and `frame_seq` from the last valid page.
+2. From the checkpoint's current ECG block, read pages forward (up to 8 blocks) until the first erased page. Validate each page. If a block is full, continue to the next block in allocation order.
+3. Resume at the first erased page. Restore `page_sequence` from the last valid page.
 4. Duplicate detection: two consecutive valid pages with the same `page_sequence` and identical CRC are one page. Order is physical position, not `page_sequence` (which wraps).
 5. Do the same for the event ring.
 6. If internal flash metadata is missing or invalid, scan page 0 of every block to rebuild it. Every page is self-describing (session_id, epoch, page_type), so no ECG data depends on the internal flash records.
 
 ## 8. Loss budget (replaces A207 numbers; to revalidate)
 
-Page buffer: up to 4,056 bytes. Staging while the page is being programmed must cover program plus read-back (about 10 ms measured target). At three channels (2,500 B/s with frame_seq) 32 ms is 8 frames (80 bytes). Proposed staging limit: 8 frames. Maximum unsaved data: one page + 8 frames.
+Page buffer: up to 4,056 bytes. Staging while the page is being programmed must cover program plus read-back (about 10 ms measured target). At three channels (2,250 B/s) 32 ms is 8 frames (72 bytes). Proposed staging limit: 8 frames. Maximum unsaved data: one page + 8 frames.
 
 ## 9. Effect on other documents
 
@@ -157,8 +167,10 @@ Page buffer: up to 4,056 bytes. Staging while the page is being programmed must 
 | ID | Decision |
 |---|---|
 | D-1 | Smaller constants: 2-byte magic and 2-byte signature. |
-| D-2 | 1-byte sequence per sample frame, for timestamp tracking. Cost: about 25% capacity at one channel. |
+| D-2 | ~~1-byte sequence per sample frame~~ Replaced by D-7. |
 | D-3 | 2-byte page sequence; wrap accepted (tracking only). |
 | D-4 | Metadata in nRF52840 internal flash; NAND holds ECG region and event ring only. |
 | D-5 | Events at the end of ECG pages with `event_count` in the header; separate ring for idle and audit events. |
 | D-6 | Per-page header carries motion x/y/z (16-bit each), status bits incl. optional phone internet, battery %, flash good %. |
+| D-7 | Missed samples tracked by hardware DRDY count; per-page `missed_count` plus ACQUISITION_GAP events at exact frame index. No per-frame counter. |
+| D-8 | Internal flash checkpoint every 8th ECG block and on state changes; no internal flash erase while recording. |
