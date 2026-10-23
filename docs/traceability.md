@@ -33,3 +33,7 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | UF2 flashing, boot, USB CDC console, LED heartbeat on the dev board | WBS 3.1 | tools/flash_fw.sh; console capture | hardware | PASS (2026-10-23) |
 | Portable CRC-32 check value computed on nRF52840 | WBS 1.3 on target | firmware/src/main.c self-test | hardware | PASS (2026-10-23) |
 | Native USB enumerates through board connector | OQ-008 (partial) | bench | hardware | PASS (enumeration only) |
+| ONFI parameter page parse, CRC-16, redundant copies | WBS 4.1; datasheet Table 11-3 | tests/host/test_onfi.c | host | PASS (2026-10-23) |
+| NAND ID, ONFI CRC and geometry on the fitted chip | OQ-003; WBS 4.1 step 1 | firmware/src/nand_probe.c | hardware | PASS (2026-10-23) |
+| Factory bad-block scan (read-only) | Storage Spec s12 | firmware/src/nand_probe.c | hardware | PASS: 10 blocks (4086-4095) |
+| NAND program/read-back/erase on hardware | WBS 4.1 | driver | hardware | NOT RUN (blocked: HB-11 existing data) |

@@ -13,5 +13,7 @@ target_sources(app PRIVATE
     ${HALTER_ROOT}/src/util/raw24.c
     ${HALTER_ROOT}/src/flash/nand_geometry.c
     ${HALTER_ROOT}/src/flash/page.c
+    ${HALTER_ROOT}/src/flash/onfi.c
     src/main.c
 )
+target_sources_ifdef(CONFIG_HALTER_NAND_PROBE app PRIVATE src/nand_probe.c)

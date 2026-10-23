@@ -1,0 +1,56 @@
+/*
+ * HALTER board overlay (WBS 3.2). Pins are owner-stated (2026-10-22) and are
+ * verified on the bench by the NAND probe (JEDEC ID read).
+ *
+ *   NAND (Alliance AS5F38G04SND, single device, SPI mode 0):
+ *     SCK  P0.17   MOSI P0.22   MISO P0.20   CS# P0.24 (active low)
+ *     WP#/HOLD# not connected to the MCU (wired inactive at the NAND)
+ *
+ * SPIM2 (EasyDMA) at 8 MHz, the baseline conservative clock.
+ * Unused board buses are disabled so their pins are not driven.
+ */
+&pinctrl {
+	spi2_nand_default: spi2_nand_default {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 0, 17)>,
+				<NRF_PSEL(SPIM_MOSI, 0, 22)>,
+				<NRF_PSEL(SPIM_MISO, 0, 20)>;
+		};
+	};
+
+	spi2_nand_sleep: spi2_nand_sleep {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 0, 17)>,
+				<NRF_PSEL(SPIM_MOSI, 0, 22)>,
+				<NRF_PSEL(SPIM_MISO, 0, 20)>;
+			low-power-enable;
+		};
+	};
+};
+
+&spi2 {
+	compatible = "nordic,nrf-spim";
+	status = "okay";
+	pinctrl-0 = <&spi2_nand_default>;
+	pinctrl-1 = <&spi2_nand_sleep>;
+	pinctrl-names = "default", "sleep";
+	cs-gpios = <&gpio0 24 GPIO_ACTIVE_LOW>;
+
+	nand0: nand@0 {
+		compatible = "halter,spi-nand";
+		reg = <0>;
+		spi-max-frequency = <8000000>;
+	};
+};
+
+&i2c0 {
+	status = "disabled";
+};
+
+&i2c1 {
+	status = "disabled";
+};
+
+&uart0 {
+	status = "disabled";
+};

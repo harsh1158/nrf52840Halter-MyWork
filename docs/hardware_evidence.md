@@ -29,7 +29,14 @@ Evidence levels: **Verified** (measured or read from the device/schematic), **Ow
 | Device count | 1 | Owner-stated | Owner, 2026-10-21 |
 | Bus | SPI | Owner-stated | Owner, 2026-10-21 |
 | Part | Alliance AS5F38G04SND-08LIN (candidate) | Doc | Baseline Hardware Feasibility Report v0.2 |
-| Fitted part / revision | Not confirmed | Unknown | Read JEDEC ID and parameter page on hardware (OQ-003) |
+| Fitted part / revision | Alliance AS5F38G04SND-08LIN: READ ID MID 0x52, DID 0x2D; ONFI parameter page "ALLIANCE / AS5F38G04SND-08LIN", CRC valid | **Verified** 2026-10-23 | Bench probe (`firmware/src/nand_probe.c`), read-only (OQ-003 closed for part/ID) |
+| Geometry (from chip) | 4096+256 B/page, 64 pages/block, 4096 blocks, max 80 bad, 1 program/page, ECC 8 bits; equals `HALTER_NAND_GEOMETRY_AS5F38G04SND` | **Verified** 2026-10-23 | ONFI parameter page |
+| Power-on feature registers | A0=0x38 (all blocks locked), B0=0x10 (internal ECC on), C0=0x00 | **Verified** 2026-10-23 | Matches datasheet defaults |
+| SPI link | SPIM2, P0.17 SCK / P0.22 MOSI / P0.20 MISO / P0.24 CS#, 8 MHz, mode 0: correct | **Verified** 2026-10-23 | ID and CRC-valid parameter page read |
+| Timing at 8 MHz | Page read to cache incl. status polling 396 us; 4096 B cache transfer 4241 us; ONFI tPROG 700 us, tBERS 3000 us | Measured 2026-10-23 | **Discrepancy:** chip parameter page reports tR = 40 us; datasheet Table 11-3 shows 140 us (8Ch). Use datasheet AC table (tRD 140 us typ) as design value until clarified |
+| Factory bad blocks | 10: blocks 4086-4095 (marker 0x00, main area 0x00, matches datasheet "all 00h" mark). Within limit of 80 | **Verified (marker read)** 2026-10-23 | Contiguous at the end of the device: unusual for factory defects; may also have been marked by earlier software. Treated as bad either way. Must be preserved before any erase |
+| Existing content | **Device is not blank.** 3,544 of 4,086 good blocks have data in page 0, from block 0 to about 3,500. Content: raw little-endian 16-bit values in a slowly varying range, no page header; looks like waveform samples from earlier firmware, possibly ECG | **Verified** 2026-10-23 | **Not erased. Owner decision required** before any program/erase. Content not copied off the device or committed |
+| In-order page programming | Not stated in datasheet Rev 3.2 | Doc | Kept as a conservative HALTER rule |
 | WP# / HOLD# | Not connected to MCU; wired to inactive level at the NAND | Owner-stated, 2026-10-22 | Driver must not rely on HOLD/WP control and must not use quad mode |
 | Geometry (datasheet Rev 3.2) | 4096 + 256 B/page, 64 pages/block, 4096 blocks, min 4016 valid | Doc | Datasheet via feasibility report |
 | Pins | CS 24, MOSI 22, MISO 20, CLK 17 (owner numbering). P0.24 / P0.22 / P0.20 / P0.17 (owner accepted this reading, 2026-10-22). Hardware check on first bring-up | Owner-stated, 2026-10-22 | Differs from board DTS spi2 defaults (P1.01/P1.02/P1.07); overlay required |

@@ -9,4 +9,12 @@ config HALTER_ENGINEERING_BUILD
 	  bootloader on a 1200-baud console open. Production builds must
 	  set this to n (EMB-OTA-009).
 
+config HALTER_NAND_PROBE
+	bool "Read-only SPI NAND identification at boot (bench bring-up)"
+	default y
+	select SPI
+	help
+	  Reads NAND ID, feature registers, ONFI parameter page and factory
+	  bad-block marks. Never programs or erases.
+
 source "Kconfig.zephyr"

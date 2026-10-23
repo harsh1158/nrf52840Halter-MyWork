@@ -1,0 +1,7 @@
+description: |
+  SPI NAND flash used by HALTER (single-bit SPI, mode 0).
+  WP# and HOLD# are not controlled by the MCU.
+
+compatible: "halter,spi-nand"
+
+include: spi-device.yaml

@@ -15,6 +15,7 @@
 #include "halter/common/halter_version.h"
 #include "halter/flash/page.h"
 #include "halter/util/crc32.h"
+#include "nand_probe.h"
 
 LOG_MODULE_REGISTER(halter, LOG_LEVEL_INF);
 
@@ -73,6 +74,10 @@ int main(void)
     LOG_INF("page format v%u, header %u B, trailer %u B", HALTER_PAGE_VERSION,
             HALTER_PAGE_HEADER_SIZE, HALTER_PAGE_TRAILER_SIZE);
     LOG_INF("crc32 self-test: %s", crc_self_test() ? "PASS" : "FAIL");
+
+#ifdef CONFIG_HALTER_NAND_PROBE
+    (void)halter_nand_probe();
+#endif
 
     if (!gpio_is_ready_dt(&led) || gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE) != 0) {
         LOG_ERR("LED not available");

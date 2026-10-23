@@ -28,6 +28,7 @@ set(HALTER_CORE_SOURCES
     src/util/raw24.c
     src/flash/nand_geometry.c
     src/flash/page.c
+    src/flash/onfi.c
     src/storage/storage.c
 )
 add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
@@ -57,6 +58,7 @@ halter_host_test(test_page)
 halter_host_test(test_nand_sim)
 halter_host_test(test_storage)
 halter_host_test(test_power_fail)
+halter_host_test(test_onfi)
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
