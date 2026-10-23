@@ -1,4 +1,4 @@
-#include "halter/halter_version.h"
+#include "halter/common/halter_version.h"
 
 uint32_t halter_version(void)
 {

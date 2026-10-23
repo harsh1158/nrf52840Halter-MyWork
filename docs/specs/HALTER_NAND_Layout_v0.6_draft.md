@@ -110,6 +110,8 @@ All little-endian, serialized field by field.
 
 ### 4.5 Validity
 
+Clarifications applied in code (WBS 1.2, 2026-10-23): events are stored in ascending order ending at byte 4087 (event i at `4088 - 8*(n - i)`); an ECG page has `sample_count >= 1`; `battery_percent` and `flash_good_percent` must be 0-100 or 255; `epoch_ms` <= 999; ECG event `time_ref` < `sample_count`; ACQUISITION_GAP `data` >= 1 and only in ECG pages; event code 0 is invalid. Decoder checks signature/echo and CRC before field rules, so damaged pages report as integrity failures.
+
 A page is accepted only if: no uncorrectable ECC; magic, version, page_type, mode valid; reserved bytes zero; length rule in 4.3 holds and fill bytes are 0xFF; signature correct; echo equals header `page_sequence`; CRC matches. All-0xFF page = erased. Anything else = invalid, never reprogrammed, reported as a gap.
 
 ### 4.6 Missed-sample tracking (D-7)

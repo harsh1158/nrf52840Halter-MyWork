@@ -22,26 +22,40 @@ if(HALTER_SANITIZE)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(halter_core STATIC
-    src/halter_version.c
+set(HALTER_CORE_SOURCES
+    src/common/halter_version.c
+    src/util/crc32.c
+    src/util/raw24.c
+    src/flash/page.c
 )
+add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
 target_include_directories(halter_core PUBLIC include)
 target_compile_options(halter_core PRIVATE ${HALTER_WARNINGS})
 
 enable_testing()
 
-add_executable(test_smoke tests/host/test_smoke.c)
-target_link_libraries(test_smoke PRIVATE halter_core)
-target_include_directories(test_smoke PRIVATE tests/host)
-target_compile_options(test_smoke PRIVATE ${HALTER_WARNINGS})
-add_test(NAME smoke COMMAND test_smoke)
+function(halter_host_test name)
+    add_executable(${name} tests/host/${name}.c)
+    target_link_libraries(${name} PRIVATE halter_core)
+    target_include_directories(${name} PRIVATE tests/host)
+    target_compile_options(${name} PRIVATE ${HALTER_WARNINGS})
+    target_compile_definitions(${name} PRIVATE
+        HALTER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/host/golden")
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+halter_host_test(test_smoke)
+halter_host_test(test_crc32_raw24)
+halter_host_test(test_page)
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
         message(FATAL_ERROR "HALTER_FUZZ requires clang (CC=clang)")
     endif()
-    add_executable(fuzz_smoke tests/fuzz/fuzz_smoke.c src/halter_version.c)
-    target_include_directories(fuzz_smoke PRIVATE include)
-    target_compile_options(fuzz_smoke PRIVATE -fsanitize=fuzzer,address,undefined ${HALTER_WARNINGS})
-    target_link_options(fuzz_smoke PRIVATE -fsanitize=fuzzer,address,undefined)
+    foreach(fuzz fuzz_smoke fuzz_page_decode)
+        add_executable(${fuzz} tests/fuzz/${fuzz}.c ${HALTER_CORE_SOURCES})
+        target_include_directories(${fuzz} PRIVATE include)
+        target_compile_options(${fuzz} PRIVATE -fsanitize=fuzzer,address,undefined ${HALTER_WARNINGS})
+        target_link_options(${fuzz} PRIVATE -fsanitize=fuzzer,address,undefined)
+    endforeach()
 endif()

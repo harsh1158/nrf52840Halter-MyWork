@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "halter/halter_version.h"
+#include "halter/common/halter_version.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 

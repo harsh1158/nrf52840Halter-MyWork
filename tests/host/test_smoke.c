@@ -1,7 +1,7 @@
 #include "test_harness.h"
 
-#include "halter/halter_status.h"
-#include "halter/halter_version.h"
+#include "halter/common/halter_status.h"
+#include "halter/common/halter_version.h"
 
 static void test_version_packing(void)
 {
