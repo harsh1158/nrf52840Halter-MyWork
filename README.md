@@ -45,7 +45,14 @@ ctest --test-dir build/gcc --output-on-failure
 
 Options: `-DHALTER_SANITIZE=ON`, `-DHALTER_FUZZ=ON` (needs `CC=clang`), `-DHALTER_WERROR=OFF`.
 
-Zephyr builds (from WBS 3.1) use NCS v3.2.2: see `docs/environment_audit.md`.
+Firmware (Zephyr, NCS v3.2.2, board `promicro_nrf52840/nrf52840/uf2`):
+
+```
+tools/build_fw.sh         # build; image at build/fw/zephyr/zephyr.uf2
+tools/flash_fw.sh         # flash via UF2 bootloader (1200-baud touch, or double-tap RST to GND first)
+```
+
+Console: USB CDC ACM, `/dev/ttyACM0`, any baud except 1200 (1200 enters the bootloader in engineering builds).
 
 ## Status
 

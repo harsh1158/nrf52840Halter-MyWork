@@ -1,6 +1,6 @@
 # Hardware Evidence Register (WBS 0.3)
 
-Date: 2026-10-21. Status: draft for review. Hardware tests: NOT RUN (no board available to Claude).
+Date: 2026-10-21, updated 2026-10-23. Status: draft for review. First bench session 2026-10-23 (board on Claude's host via USB).
 
 Evidence levels: **Verified** (measured or read from the device/schematic), **Owner-stated** (project owner told us; not yet checked), **Doc** (public page or datasheet, not tied to the fitted part), **Unknown**.
 
@@ -14,12 +14,12 @@ Evidence levels: **Verified** (measured or read from the device/schematic), **Ow
 | Board revision | Not stated | Unknown | |
 | Schematic | None available | Unknown | |
 | MCU | nRF52840 (1 MB flash, 256 KB RAM, 64 MHz) | Doc | Reference page |
-| Native USB | "Native USB support"; connector type not stated | Doc | Reference page. Routing to the MCU's USB D+/D- not verified (OQ-008) |
+| Native USB | Connector routed to nRF52840 USBD: HALTER Zephyr app enumerates as CDC ACM (`2fe3:0004`) through it | **Verified** 2026-10-23 | Bench: Zephyr USB device stack, `/dev/ttyACM0`. Enumeration only; throughput and custom vendor interface not yet tested (OQ-008 partly closed) |
 | Exposed interfaces (labels) | TXO/RXI, SCK/MOSI/MISO, SDA/SCL, RST, 18 digital, A0-A5 | Doc | Reference page |
 | Label-to-GPIO (P0.xx/P1.xx) map | Not given | Unknown | Owner will provide pins later |
 | Power | USB-powered for development | Owner-stated, 2026-10-22 | Battery operation and coin-cell vs Li-Po still open (OQ-009); no battery measurements possible on USB power |
-| Bootloader | Adafruit nRF52 UF2 bootloader (nice!nano), implied by USB ID `239a:00b3` | Owner-stated | Bootloader version and SoftDevice presence still to read from `INFO_UF2.TXT` |
-| Zephyr board target | `promicro_nrf52840/nrf52840/uf2` (in-tree, NCS v3.2.2, Nice!Nano-based) | Owner-confirmed board type, 2026-10-22 | Adopted for WBS 3.1. Board DTS enables uart0, i2c0, i2c1, spi2, usbd and an LED on P0.15; HALTER overlay must override spi2 pins and disable unused buses |
+| Bootloader | UF2 Bootloader 0.6.0 (nrfx 2.0.0, tinyusb 0.10.1), Model nice!nano, Board-ID nRF52840-nicenano, SoftDevice S140 6.1.1, dated Jun 19 2021; USB ID `239a:00b3` | **Verified** 2026-10-23 | `INFO_UF2.TXT` on the NICENANO drive. Owner decision: keep UF2 (2026-10-23) |
+| Zephyr board target | `promicro_nrf52840/nrf52840/uf2` (in-tree, NCS v3.2.2, Nice!Nano-based); app linked at 0x26000 after S140 6.1.1 | **Verified** 2026-10-23: HALTER app flashed via UF2, boots, console, LED, on-target CRC self-test PASS | Adopted for WBS 3.1. Board DTS enables uart0, i2c0, i2c1, spi2, usbd and an LED on P0.15; HALTER overlay must override spi2 pins and disable unused buses |
 | Debug access (SWD pads) | Not stated | Unknown | |
 
 ## 2. NAND

@@ -29,3 +29,7 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | NAND geometry mismatch -> mount refused, no writes | NAND v0.6 s7 | tests/host/test_storage.c | sim | PASS |
 | Power cut at every NAND program/erase (torn and completed) and every internal-flash write: no violations, no invalid page accepted, no acknowledged page lost, no ECG erase, sequences continue | WBS 2.3; A126/A204/A217 | tests/host/test_power_fail.c; docs/fault_injection_report.md | sim | PASS (538 recoveries) |
 | One-page + 8-frame loss budget including acquisition staging | A207 / NAND v0.6 s8 | acquisition (WBS 4.2/5.2) | hardware | NOT RUN |
+| Build for verified target `promicro_nrf52840/nrf52840/uf2` (NCS v3.2.2), no warnings | WBS 3.1 | tools/build_fw.sh | Zephyr build | PASS (2026-10-23) |
+| UF2 flashing, boot, USB CDC console, LED heartbeat on the dev board | WBS 3.1 | tools/flash_fw.sh; console capture | hardware | PASS (2026-10-23) |
+| Portable CRC-32 check value computed on nRF52840 | WBS 1.3 on target | firmware/src/main.c self-test | hardware | PASS (2026-10-23) |
+| Native USB enumerates through board connector | OQ-008 (partial) | bench | hardware | PASS (enumeration only) |
