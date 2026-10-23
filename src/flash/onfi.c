@@ -10,7 +10,7 @@ uint16_t halter_onfi_crc16(const uint8_t *data, size_t len)
     for (size_t i = 0; i < len; i++) {
         crc ^= (uint16_t)((uint16_t)data[i] << 8);
         for (int b = 0; b < 8; b++) {
-            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x8005u) : (uint16_t)(crc << 1);
+            crc = (crc & 0x8000u) ? (uint16_t)(((uint32_t)crc << 1) ^ 0x8005u) : (uint16_t)((uint32_t)crc << 1);
         }
     }
     return crc;
