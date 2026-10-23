@@ -6,9 +6,11 @@
  * BLE behaviour yet.
  */
 #include <zephyr/drivers/gpio.h>
+#include <zephyr/drivers/uart.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/reboot.h>
+#include <hal/nrf_power.h>
 
 #include "halter/common/halter_version.h"
 #include "halter/flash/page.h"
@@ -18,6 +20,26 @@ LOG_MODULE_REGISTER(halter, LOG_LEVEL_INF);
 
 static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(DT_ALIAS(led0), gpios);
 
+#define CONSOLE_WAIT_MS 5000
+
+/* USB CDC console: give a host terminal up to CONSOLE_WAIT_MS to open the port so
+ * the boot banner is not lost. Boot continues regardless. */
+static void wait_for_console(void)
+{
+    const struct device *console = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
+    if (!device_is_ready(console)) {
+        return;
+    }
+    for (int waited = 0; waited < CONSOLE_WAIT_MS; waited += 50) {
+        uint32_t dtr = 0;
+        if (uart_line_ctrl_get(console, UART_LINE_CTRL_DTR, &dtr) == 0 && dtr != 0u) {
+            k_msleep(100); /* let the host finish opening */
+            return;
+        }
+        k_msleep(50);
+    }
+}
+
 /* On-target check of the portable CRC-32 against the standard check value. */
 static bool crc_self_test(void)
 {
@@ -25,8 +47,26 @@ static bool crc_self_test(void)
     return halter_crc32(check, 9) == 0xCBF43926u;
 }
 
+#ifdef CONFIG_HALTER_ENGINEERING_BUILD
+/* Engineering convenience: a host opening the console at 1200 baud requests the
+ * Adafruit UF2 bootloader (GPREGRET magic 0x57), as with Arduino-style boards. */
+#define UF2_BOOTLOADER_MAGIC 0x57u
+
+static void check_bootloader_request(const struct device *console)
+{
+    uint32_t baud = 0;
+    if (uart_line_ctrl_get(console, UART_LINE_CTRL_BAUD_RATE, &baud) == 0 && baud == 1200u) {
+        LOG_WRN("1200-baud touch: rebooting to UF2 bootloader");
+        k_msleep(100);
+        nrf_power_gpregret_set(NRF_POWER, 0, UF2_BOOTLOADER_MAGIC);
+        sys_reboot(SYS_REBOOT_COLD);
+    }
+}
+#endif
+
 int main(void)
 {
+    wait_for_console();
     uint32_t v = halter_version();
     LOG_INF("HALTER fw %u.%u.%u (engineering build, no clinical use)", (unsigned)(v >> 16),
             (unsigned)((v >> 8) & 0xFFu), (unsigned)(v & 0xFFu));
@@ -38,13 +78,22 @@ int main(void)
         LOG_ERR("LED not available");
     }
 
-    uint32_t beat = 0;
+    const struct device *console = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
+    uint32_t tick = 0;
     for (;;) {
-        (void)gpio_pin_toggle_dt(&led);
-        if ((beat++ % 10u) == 0u) {
+#ifdef CONFIG_HALTER_ENGINEERING_BUILD
+        check_bootloader_request(console);
+#else
+        (void)console;
+#endif
+        if ((tick % 5u) == 0u) {
+            (void)gpio_pin_toggle_dt(&led);
+        }
+        if ((tick % 50u) == 0u) {
             LOG_INF("alive, uptime %lld ms", k_uptime_get());
         }
-        k_msleep(500);
+        tick++;
+        k_msleep(100);
     }
     return 0;
 }

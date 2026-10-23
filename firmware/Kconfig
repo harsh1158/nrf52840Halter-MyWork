@@ -1,0 +1,12 @@
+mainmenu "HALTER firmware"
+
+config HALTER_ENGINEERING_BUILD
+	bool "Engineering build (development conveniences, not for production)"
+	default y
+	select REBOOT
+	help
+	  Enables development-only features such as entering the UF2
+	  bootloader on a 1200-baud console open. Production builds must
+	  set this to n (EMB-OTA-009).
+
+source "Kconfig.zephyr"
