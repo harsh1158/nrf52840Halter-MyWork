@@ -50,6 +50,10 @@ Firmware (Zephyr, NCS v3.2.2, board `promicro_nrf52840/nrf52840/uf2`):
 ```
 tools/build_fw.sh         # build; image at build/fw/zephyr/zephyr.uf2
 tools/flash_fw.sh         # flash via UF2 bootloader (1200-baud touch, or double-tap RST to GND first)
+
+# DESTRUCTIVE NAND bench test (blocks 4080-4085), separate build dir; reflash normal build afterwards:
+tools/build_fw.sh build/fw-bench -DCONFIG_HALTER_NAND_BENCH=y
+tools/flash_fw.sh build/fw-bench/zephyr/zephyr.uf2
 ```
 
 Console: USB CDC ACM, `/dev/ttyACM0`, any baud except 1200 (1200 enters the bootloader in engineering builds).

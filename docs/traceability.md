@@ -36,4 +36,7 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | ONFI parameter page parse, CRC-16, redundant copies | WBS 4.1; datasheet Table 11-3 | tests/host/test_onfi.c | host | PASS (2026-10-23) |
 | NAND ID, ONFI CRC and geometry on the fitted chip | OQ-003; WBS 4.1 step 1 | firmware/src/nand_probe.c | hardware | PASS (2026-10-23) |
 | Factory bad-block scan (read-only) | Storage Spec s12 | firmware/src/nand_probe.c | hardware | PASS: 10 blocks (4086-4095) |
-| NAND program/read-back/erase on hardware | WBS 4.1 | driver | hardware | NOT RUN (blocked: HB-11 existing data) |
+| SPI NAND driver: read/program/erase/factory-bad on AS5F38G04SND, implements halter_nand_ops_t | WBS 4.1 | firmware/src/drivers/spi_nand.c, firmware/src/nand_bench.c | hardware | PASS (2026-10-23, 1152 programs, 0 errors) |
+| No page programmed twice during bench (tracked per page) | CLAUDE.md integrity rules | firmware/src/nand_bench.c | hardware | PASS |
+| Programming does not alter bad-block marker (spare byte 0) | Datasheet s14 | firmware/src/nand_bench.c | hardware | PASS |
+| Busy-time measurement at chip level (without polling overhead) | OQ-005, OQ-019 | logic analyser | hardware | NOT RUN |

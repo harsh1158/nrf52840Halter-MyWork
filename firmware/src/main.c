@@ -78,6 +78,10 @@ int main(void)
 #ifdef CONFIG_HALTER_NAND_PROBE
     (void)halter_nand_probe();
 #endif
+#ifdef CONFIG_HALTER_NAND_BENCH
+    extern int halter_nand_bench(void);
+    (void)halter_nand_bench();
+#endif
 
     if (!gpio_is_ready_dt(&led) || gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE) != 0) {
         LOG_ERR("LED not available");

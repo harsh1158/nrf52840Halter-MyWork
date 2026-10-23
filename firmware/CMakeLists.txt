@@ -16,4 +16,7 @@ target_sources(app PRIVATE
     ${HALTER_ROOT}/src/flash/onfi.c
     src/main.c
 )
+target_include_directories(app PRIVATE src)
+target_sources(app PRIVATE src/drivers/spi_nand.c)
 target_sources_ifdef(CONFIG_HALTER_NAND_PROBE app PRIVATE src/nand_probe.c)
+target_sources_ifdef(CONFIG_HALTER_NAND_BENCH app PRIVATE src/nand_bench.c)

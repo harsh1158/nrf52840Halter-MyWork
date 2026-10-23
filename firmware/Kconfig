@@ -17,4 +17,12 @@ config HALTER_NAND_PROBE
 	  Reads NAND ID, feature registers, ONFI parameter page and factory
 	  bad-block marks. Never programs or erases.
 
+config HALTER_NAND_BENCH
+	bool "DESTRUCTIVE NAND driver bench test at boot (blocks 4080-4085)"
+	default n
+	select SPI
+	help
+	  Erases and programs a fixed set of test blocks at every boot.
+	  Bench use only; enable explicitly with -DCONFIG_HALTER_NAND_BENCH=y.
+
 source "Kconfig.zephyr"
