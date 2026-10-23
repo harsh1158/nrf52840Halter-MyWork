@@ -1,0 +1,17 @@
+# HALTER Zephyr application (WBS 3.1).
+# Board: promicro_nrf52840/nrf52840/uf2 (nice!nano-compatible, Adafruit UF2 bootloader).
+cmake_minimum_required(VERSION 3.20.0)
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(halter_fw LANGUAGES C)
+
+# Portable HALTER library, shared with the host build.
+set(HALTER_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_include_directories(app PRIVATE ${HALTER_ROOT}/include)
+target_sources(app PRIVATE
+    ${HALTER_ROOT}/src/common/halter_version.c
+    ${HALTER_ROOT}/src/util/crc32.c
+    ${HALTER_ROOT}/src/util/raw24.c
+    ${HALTER_ROOT}/src/flash/nand_geometry.c
+    ${HALTER_ROOT}/src/flash/page.c
+    src/main.c
+)
