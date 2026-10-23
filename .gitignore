@@ -26,3 +26,6 @@ credentials/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Golden test vectors are source, not build output
+!tests/host/golden/*.bin
