@@ -6,8 +6,8 @@
  * Phases survive reboots (bench phase kept in internal flash):
  *   A  no format record: format, write PHASE_A_PAGES ECG pages, reboot.
  *   B  recover, verify, write PHASE_B_PAGES more, verify again.
- *   C  every later boot: recover and verify, then write PHASE_C_PAGES pages, slowly
- *      enough that the board can be unplugged mid-write (real power-cut test).
+ *   C  every later boot: recover and verify, then write PHASE_C_PAGES pages back to
+ *      back, so an unplug lands mid-operation (real power-cut test).
  *
  * The bench waits for a host to open the console before starting, so no result is lost.
  *
@@ -32,7 +32,7 @@ LOG_MODULE_REGISTER(storage_bench, LOG_LEVEL_INF);
 #define FRAMES 1352u /* full one-lead page */
 #define PHASE_A_PAGES (9u * 64u + 10u) /* crosses one checkpoint interval */
 #define PHASE_B_PAGES 200u
-#define PHASE_C_PAGES 512u
+#define PHASE_C_PAGES 4000u
 #define STAGING_BUDGET_US 32000u /* 72 bytes at 2,250 B/s */
 
 static halter_storage_t g_st;
@@ -232,7 +232,7 @@ int halter_storage_bench(void)
                 LOG_INF("phase C: %u pages written this boot (last tag %u), max write %u us",
                         n + 1u, next + n, g_write_max_us);
             }
-            k_msleep(100); /* about 1 minute for 512 pages: time to unplug mid-write */
+            /* Back-to-back writes: an unplug almost always lands mid-operation. */
         }
         LOG_INF("phase C: done, %u pages this boot, next tag %u; ECG blocks free %u", n, next + n,
                 halter_storage_ecg_blocks_free(&g_st));
