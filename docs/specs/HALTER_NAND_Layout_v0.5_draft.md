@@ -3,7 +3,9 @@
 **Document ID:** HALTER-NAND-LAYOUT-001
 **Version:** 0.5 draft (extends HALTER_Storage_Format_Spec_v0.4)
 **Date:** 2026-10-22
-**Status:** Candidate for review. Not baseline until approved. Nothing here is hardware-validated.
+**Status:** SUPERSEDED by v0.6 draft (2026-10-23). Kept for history.
+
+**Previous status:** Candidate for review. Not baseline until approved. Nothing here is hardware-validated.
 
 Values marked **CANDIDATE** are proposals that close gaps S-1 to S-9 (see `docs/baseline_manifest.md`). Values marked **TBD-SIZE** depend on measurement (OQ-012). Values marked **VERIFY** depend on the fitted NAND (OQ-003).
 

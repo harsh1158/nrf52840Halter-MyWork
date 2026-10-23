@@ -111,3 +111,7 @@ No unresolved contradiction in the first portable milestone's record layout (sto
 | R-1 | C | Embedded SRS EMB-BLE-003 to 005 describe stored-recording transfer and resume under "BLE and command security". A214 (confirmed) makes USB the sole historical-export path. The SRS revision note says the newer decision register governs, so these are read as applying to USB export. |
 
 Draft specifications closing S-1..S-9, B-1..B-5 and U-1..U-3 are in `docs/specs/` (NAND Layout v0.5, BLE ICD v0.3, USB ICD v0.2). They are candidates for review, not baseline.
+
+### Owner decisions changing the baseline (2026-10-23)
+
+Recorded in `docs/specs/HALTER_NAND_Layout_v0.6_draft.md` section 10 (D-1 to D-6). They change Storage Spec v0.4 sections 4, 7 and 10 and decisions A202/A207: compact 32-byte page header and 8-byte trailer, per-frame 1-byte sequence, 2-byte page sequence, metadata moved to MCU internal flash, events embedded in ECG pages plus a 4-block event ring. Baseline files are not edited; the decision register should be updated when the draft is approved.
