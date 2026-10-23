@@ -28,13 +28,14 @@ set(HALTER_CORE_SOURCES
     src/util/raw24.c
     src/flash/nand_geometry.c
     src/flash/page.c
+    src/storage/storage.c
 )
 add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
 target_include_directories(halter_core PUBLIC include)
 target_compile_options(halter_core PRIVATE ${HALTER_WARNINGS})
 
 # Host-only simulation models; never part of firmware.
-add_library(halter_sim STATIC src/sim/nand_sim.c)
+add_library(halter_sim STATIC src/sim/nand_sim.c src/sim/kv_sim.c)
 target_link_libraries(halter_sim PUBLIC halter_core)
 target_compile_options(halter_sim PRIVATE ${HALTER_WARNINGS})
 
@@ -54,6 +55,7 @@ halter_host_test(test_smoke)
 halter_host_test(test_crc32_raw24)
 halter_host_test(test_page)
 halter_host_test(test_nand_sim)
+halter_host_test(test_storage)
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")

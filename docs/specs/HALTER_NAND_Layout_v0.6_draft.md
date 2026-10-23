@@ -154,6 +154,17 @@ EVENT pages use the common header with: `mode` 0, `sample_count` 0, `missed_coun
 - Garbage collection (erase) runs only while recording is stopped. If the store runs short during recording, firmware performs the safe stop rather than erase.
 - Measure the actual write timing on the board (bench test).
 
+### 6.1 As implemented (WBS 2.2, `src/storage/storage.c`)
+
+- Format record (key 0x01, 22 B): layout version, page size, pages per block, block count, ring blocks, reserve blocks. A mismatch with the fitted NAND refuses mount.
+- Checkpoint (key 0x02, 28 B): version, flags (recording), current ECG block, ring slot, next page_sequence, next event sequence, 16-byte opaque lifecycle state (recording state, lead mode, session, counters; defined in WBS 6.1).
+- Runtime-bad list (key 0x03): runtime-retired blocks only. Factory-bad blocks are re-read from the NAND markers at every mount, so the list cannot be lost for them.
+- Layout is derived only from factory-bad blocks (first 4 good = ring, next 2 = reserve), so it can be rebuilt if internal flash is lost.
+- A retired block is never written again but is still read by recovery and export.
+- A block is "used" if it is retired or either of its first two pages is not erased (one consumed page at index 0 may stay erased).
+- Each page is verified by read-back after program, including after a timeout. A page that fails is consumed, never reprogrammed, and the same data is written to the next page with the same page_sequence. Two failures retire the block; three failed attempts for one page stop writing (fault).
+- Recovery scans forward from the checkpoint block until the next block is unused: at most about 8 blocks plus the ring.
+
 ## 7. Recovery after reset
 
 1. Read the format and checkpoint records from internal flash. If the NAND ID or geometry read from the chip differs from the format record, **do not mount**: report a storage fault and wait for an authorized service action. A different or unknown NAND part is never written.

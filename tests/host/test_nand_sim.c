@@ -96,6 +96,20 @@ static void test_second_program_is_violation(void)
     teardown();
 }
 
+static void test_out_of_order_program_is_violation(void)
+{
+    setup(1);
+    CHECK_EQ(pg(5), HALTER_OK);
+    CHECK_EQ(pg(4), HALTER_ERR_STATE); /* backwards within block */
+    CHECK_EQ(violations(), 1);
+    CHECK_EQ(pg(7), HALTER_OK);        /* skipping forward is allowed */
+    CHECK_EQ(pg(g_geo.pages_per_block), HALTER_OK); /* other block independent */
+    CHECK_EQ(er(0), HALTER_OK);
+    CHECK_EQ(pg(0), HALTER_OK);        /* erase resets the order */
+    CHECK_EQ(violations(), 1);
+    teardown();
+}
+
 static void test_erase_restores_block(void)
 {
     setup(1);
@@ -377,6 +391,7 @@ int main(void)
         RUN(test_fresh_device_is_erased);
         RUN(test_program_read_back);
         RUN(test_second_program_is_violation);
+        RUN(test_out_of_order_program_is_violation);
         RUN(test_erase_restores_block);
         RUN(test_factory_bad_block);
         RUN(test_program_failure_consumes_page);

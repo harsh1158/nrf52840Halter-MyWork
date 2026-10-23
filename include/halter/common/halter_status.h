@@ -18,7 +18,8 @@ typedef enum {
     HALTER_ERR_STATE,        /* operation not allowed in current state */
     HALTER_ERR_UNCERTAIN,    /* outcome unknown; caller must not assume success */
     HALTER_ERR_ERASED,       /* storage page is blank (all 0xFF); not data */
-    HALTER_ERR_IO            /* device reported failure (e.g. NAND P_FAIL/E_FAIL) */
+    HALTER_ERR_IO,           /* device reported failure (e.g. NAND P_FAIL/E_FAIL) */
+    HALTER_ERR_FULL          /* no capacity left for this write; caller performs safe stop */
 } halter_status_t;
 
 #endif /* HALTER_STATUS_H */

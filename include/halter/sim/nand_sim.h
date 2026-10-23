@@ -1,7 +1,7 @@
 /*
  * Host NAND behaviour model (WBS 2.1). Test-only: never linked into firmware.
  *
- * Models: one program per page, block erase, factory/runtime bad blocks,
+ * Models: one program per page, in-order page programming within a block, block erase, factory/runtime bad blocks,
  * program/erase failure, ECC outcomes, timeouts with unknown outcome,
  * power cut during program/erase, and approximate timing. Violations of
  * NAND rules are refused and counted instead of silently corrupting.

@@ -12,9 +12,18 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Reject CRC, signature, sequence-echo, torn page; erased page distinct | NAND v0.6 s4.5 | tests/host/test_page.c | host | PASS |
 | Decoder never accepts non-round-tripping data, 2 KB and 4 KB pages (fuzz, 2.77M runs) | WBS 1.4 | tests/fuzz/fuzz_page_decode.c | host fuzz | PASS (60 s run) |
 | Page size validation and NAND geometry validation | NAND v0.6 s4 | tests/host/test_page.c | host | PASS |
-| Refuse to mount on NAND ID/geometry mismatch | NAND v0.6 s7 | storage (WBS 2.2) | sim | NOT RUN |
 | NAND ECC status checked before decode | NAND v0.6 s4.5 | driver (WBS 4.1) | hardware | NOT RUN |
 | NAND model: one program per page, block erase, factory bad blocks (violations counted) | WBS 2.1; Storage Spec s8, s12 | tests/host/test_nand_sim.c | sim | PASS (2026-10-23) |
 | NAND model: P_FAIL/E_FAIL, ECC corrected/uncorrectable, timeout with completed/torn/not-started outcome | WBS 2.1; Storage Spec s6, s8 | tests/host/test_nand_sim.c | sim | PASS |
 | NAND model: power cut during program/erase; torn page never decodes as valid (200 seeds, 2 KB and 4 KB) | WBS 2.1; NAND v0.6 s4.5 | tests/host/test_nand_sim.c | sim | PASS |
 | Simulator timing model (8 MHz SPI, datasheet busy times) | WBS 2.1 | tests/host/test_nand_sim.c | sim | PASS (model only; real timing NOT RUN) |
+| NAND model: pages programmed in ascending order within a block | WBS 2.1 (rule to VERIFY in datasheet) | tests/host/test_nand_sim.c | sim | PASS |
+| Format, layout derivation, refuse reformat, unformatted detection | NAND v0.6 s3, s6.1; WBS 2.2 | tests/host/test_storage.c | sim | PASS (2026-10-23) |
+| Append, block allocation, checkpoint every 8 block closes, recovery and continue | NAND v0.6 s6, s7; WBS 2.2 | tests/host/test_storage.c | sim | PASS |
+| Factory-bad skipped; program failure retried on next page; block retired after 2 failures; retired block still recovered | Policy 4a; Storage Spec s8, s12 | tests/host/test_storage.c | sim | PASS |
+| Timeout completed/not-started/torn: read-back decides, never reprogram | CLAUDE.md integrity rules | tests/host/test_storage.c | sim | PASS |
+| ECC corrected counted; uncorrectable read-back consumes page | Storage Spec s6 | tests/host/test_storage.c | sim | PASS |
+| Storage full -> HALTER_ERR_FULL; reserve only for safe stop; ECG blocks never erased | Policy 4d; A217 | tests/host/test_storage.c | sim | PASS |
+| Event ring: sequence assignment, full while recording (no erase), oldest erased when stopped | NAND v0.6 s5 | tests/host/test_storage.c | sim | PASS |
+| Internal-flash metadata lost -> rebuilt from NAND, sequences restored | Policy 4c; NAND v0.6 s7 | tests/host/test_storage.c | sim | PASS |
+| NAND geometry mismatch -> mount refused, no writes | NAND v0.6 s7 | tests/host/test_storage.c | sim | PASS |

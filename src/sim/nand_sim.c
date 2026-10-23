@@ -14,6 +14,7 @@ struct halter_nand_sim {
     uint8_t *ecc;              /* halter_nand_ecc_t per page; reset by erase */
     uint8_t *factory_bad;      /* per block */
     uint32_t *erase_count;     /* per block */
+    uint32_t *next_index;      /* per block: lowest page index that may still be programmed */
     uint32_t rng;
     uint32_t fail_program_page;
     uint32_t fail_erase_block;
@@ -88,6 +89,7 @@ static void erase_full(halter_nand_sim_t *s, uint32_t block)
         s->ecc[p] = HALTER_NAND_ECC_OK;
     }
     s->erase_count[block]++;
+    s->next_index[block] = 0;
 }
 
 /* Partial erase: programmed bits randomly return to 1; content unreliable. */
@@ -166,10 +168,16 @@ static halter_status_t sim_program(void *ctx, uint32_t page, const uint8_t *data
     if (data == NULL || page >= s->page_count) {
         return HALTER_ERR_ARG;
     }
-    if (s->factory_bad[page / s->g.pages_per_block] || s->state[page] != HALTER_SIM_PAGE_ERASED) {
+    uint32_t block = page / s->g.pages_per_block;
+    uint32_t index = page % s->g.pages_per_block;
+    /* Pages within a block must be programmed in ascending order (skipping is allowed).
+     * VERIFY against the fitted part's datasheet. */
+    if (s->factory_bad[block] || s->state[page] != HALTER_SIM_PAGE_ERASED ||
+        index < s->next_index[block]) {
         s->stats.violations++;
         return HALTER_ERR_STATE;
     }
+    s->next_index[block] = index + 1u; /* consumed whatever the outcome */
     s->stats.programs++;
     s->stats.elapsed_us += transfer_us(s) + s->timing.program_busy_us;
 
@@ -263,8 +271,9 @@ halter_nand_sim_t *halter_nand_sim_create(const halter_nand_geometry_t *geometry
     s->ecc = calloc(s->page_count, 1);
     s->factory_bad = calloc(geometry->block_count, 1);
     s->erase_count = calloc(geometry->block_count, sizeof(*s->erase_count));
+    s->next_index = calloc(geometry->block_count, sizeof(*s->next_index));
     if (s->data == NULL || s->state == NULL || s->ecc == NULL || s->factory_bad == NULL ||
-        s->erase_count == NULL) {
+        s->erase_count == NULL || s->next_index == NULL) {
         halter_nand_sim_destroy(s);
         return NULL;
     }
@@ -293,6 +302,7 @@ void halter_nand_sim_destroy(halter_nand_sim_t *sim)
     free(sim->ecc);
     free(sim->factory_bad);
     free(sim->erase_count);
+    free(sim->next_index);
     free(sim);
 }
 

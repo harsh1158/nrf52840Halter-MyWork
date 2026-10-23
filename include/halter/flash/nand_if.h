@@ -4,6 +4,7 @@
  *
  * Rules every caller must follow (the simulator enforces them):
  * - program each page at most once between erases;
+ * - program pages within a block in ascending order (skipping allowed);
  * - never program or erase a factory-bad block;
  * - after HALTER_ERR_UNCERTAIN, never assume the operation was cancelled:
  *   read the page back before deciding anything.
