@@ -1,7 +1,7 @@
 # HALTER BLE Interface Control Document
 
 **Document ID:** HALTER-BLE-ICD-001
-**Version:** 0.3 draft (extends BLE ICD v0.2 and Wire Schema v0.1)
+**Version:** 0.3 draft (extends BLE ICD v0.2 and Wire Schema v0.1; storage per NAND Layout v0.6 draft)
 **Date:** 2026-10-22
 **Status:** Candidate for review. Not baseline until approved.
 
@@ -62,6 +62,7 @@ Header formats are unchanged (command 10 bytes, result 12 bytes). "Payload" belo
 | 0x0003 | SUBSCRIBE_LIVE | 4 (schema) | 4.1 (16) | patient, service |
 | 0x0004 | UNSUBSCRIBE_LIVE | empty | empty | patient, service |
 | 0x0005 | GET_EVENT_HISTORY | 6 (schema) | 4.2 | patient, service |
+| 0x0006 | REPORT_PHONE_STATUS | 4.9 (1) | empty | patient, service |
 | 0x0010 | GET_RECORDING_STATE | empty | 4.3 (56) | all |
 | 0x0011 | START_RECORDING | 2 (reason) | empty, or ACCEPTED then event | per lifecycle policy |
 | 0x0012 | PAUSE_RECORDING | 2 | same | per lifecycle policy |
@@ -100,7 +101,28 @@ Header formats are unchanged (command 10 bytes, result 12 bytes). "Payload" belo
 | 7 | 1 | reserved |
 | 8 | var | events, each in v1 event encoding (`total_length` at byte 1) |
 
-Result size is at most 500 bytes payload, sent fragmented if needed. Events come from the NAND event log, so history survives disconnects. Sync procedure: the app stores the last sequence it received and requests from there after each reconnect.
+Result size is at most 500 bytes payload, sent fragmented if needed. Events come from the NAND event ring, so history survives disconnects. Sync procedure: the app stores the last sequence it received and requests from there after each reconnect.
+
+#### 4.2.1 Stored event to BLE v1 event mapping
+
+Stored events are 8 bytes (NAND v0.6 section 4.3). The device expands each to the v1 event encoding:
+
+| v1 field | Value |
+|---|---|
+| event_sequence | ring sequence (NAND v0.6 section 5.1) |
+| event_code | stored code |
+| severity, source | from the event code registry (NAND v0.6 section 10b) |
+| flags | 0 |
+| time_quality | VALIDATED if page epoch is nonzero and RTC was valid, else INVALID |
+| sample_index | 0xFFFFFFFFFFFFFFFF (not applicable) |
+| utc_epoch_seconds | page epoch + `time_ref` seconds |
+| utc_subsecond_nanoseconds | 0 |
+| assignment_id | 0 (not stored per event) |
+| session_id | page `session_id` (zero-extended) |
+| segment_id | 0 |
+| event_data_length, event_data | 4, stored `data` |
+
+Live Event TX notifications use the same mapping.
 
 ### 4.3 GET_RECORDING_STATE result (56)
 
@@ -112,17 +134,19 @@ Result size is at most 500 bytes payload, sent fragmented if needed. Events come
 | 4 | 8 | assignment_id |
 | 12 | 8 | session_id |
 | 20 | 8 | segment_id |
-| 28 | 2 | segment_count |
+| 28 | 2 | segment_count (1 + number of resumes) |
 | 30 | 2 | reserved |
 | 32 | 8 | session_start_utc_seconds |
 | 40 | 8 | recorded_sample_frames |
-| 48 | 4 | gap_count |
+| 48 | 4 | missed_samples (session total, hardware count) |
 | 52 | 4 | estimated_remaining_seconds (0xFFFFFFFF unknown) |
+
+`assignment_id` is 0 until assignments are defined; `session_id` is the 32-bit storage session id zero-extended; `segment_id` is the segment number.
 
 ### 4.4 GET_CONFIGURATION
 
 Request: `key_count u16`, then `key u16 x key_count` (key_count 0 means all keys).
-Result: `config_version u32`, `entry_count u16`, `reserved u16`, then entries `key u16, length u8, value`. Keys and access rules: NAND Layout section 7.
+Result: `config_version u32`, `entry_count u16`, `reserved u16`, then entries `key u16, length u8, value`. Keys and access rules: NAND Layout v0.6 section 10a.
 
 ### 4.5 SET_CONFIGURATION
 
@@ -149,6 +173,10 @@ Result: `config_version u32`, `entry_count u16`, `reserved u16`, then entries `k
 | 12 | 16 | archive_id |
 | 28 | 4 | chunks_acknowledged |
 | 32 | 4 | chunk_count |
+
+### 4.9 REPORT_PHONE_STATUS request (1)
+
+`phone_status u8`: bit0 internet available, bit1 status known, others 0. Stored in RAM and written to page status bits 1-2 (NAND v0.6 section 4.2). Cleared to unknown on disconnect.
 
 ### 4.8 GET_FIRMWARE_INFO result (24)
 
@@ -231,7 +259,7 @@ Rules: rejected with `ERR_INVALID_STATE` unless recording is stopped (EMB-OTA-00
 
 ### 10.2 Event codes
 
-NAND Layout section 8 (shared registry).
+NAND Layout v0.6 section 10b (shared registry).
 
 ## 11. Changes from v0.2 / schema v0.1
 
@@ -246,3 +274,5 @@ NAND Layout section 8 (shared registry).
 | Configuration TLV and key registry | gap |
 | OTA proposal via MCUboot + MCUmgr SMP, gated by REQUEST_FOTA | gap |
 | AUTHORIZE_RECLAMATION always rejected over BLE | A214 |
+| REPORT_PHONE_STATUS (0x0006) | D-6 |
+| Event history from NAND event ring; stored-to-v1 event mapping | NAND v0.6 |

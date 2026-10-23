@@ -1,7 +1,7 @@
 # HALTER USB Interface Control Document
 
 **Document ID:** HALTER-USB-ICD-001
-**Version:** 0.2 draft (extends USB ICD v0.1)
+**Version:** 0.2 draft (extends USB ICD v0.1; storage per NAND Layout v0.6 draft)
 **Date:** 2026-10-22
 **Status:** Candidate for review. Not baseline until approved. USB routing on the board is still unverified (OQ-008).
 
@@ -57,18 +57,23 @@ Response: `next_page_token u32 (0 = end), entry_count u16, reserved u16`, then 6
 
 | Off | Size | Field |
 |---:|---:|---|
-| 0 | 8 | assignment_id |
-| 8 | 8 | session_id |
+| 0 | 4 | session_id |
+| 4 | 4 | start_epoch_seconds |
+| 8 | 4 | end_epoch_seconds (0 if open) |
+| 12 | 1 | lead_mode |
+| 13 | 1 | channel_count |
+| 14 | 1 | export_state (0 not exported, 1 in progress, 2 verified) |
+| 15 | 1 | reserved |
 | 16 | 2 | segment_count |
-| 18 | 1 | lead_mode |
-| 19 | 1 | channel_count |
-| 20 | 1 | export_state (0 not exported, 1 in progress, 2 verified) |
-| 21 | 3 | reserved |
-| 24 | 8 | first_transaction_sequence |
-| 32 | 8 | last_transaction_sequence |
-| 40 | 8 | sample_frame_count |
-| 48 | 8 | start_utc_seconds |
-| 56 | 8 | estimated_archive_bytes |
+| 18 | 2 | first_ecg_block |
+| 20 | 2 | last_ecg_block |
+| 22 | 2 | reserved |
+| 24 | 4 | page_count |
+| 28 | 4 | sample_frames |
+| 32 | 4 | missed_samples |
+| 36 | 4 | invalid_page_count (known so far; 0xFFFFFFFF unknown) |
+| 40 | 8 | estimated_archive_bytes |
+| 48 | 16 | reserved |
 
 At most 15 entries per response (1,024-byte limit).
 
@@ -78,8 +83,8 @@ Request (48):
 
 | Off | Size | Field |
 |---:|---:|---|
-| 0 | 8 | session_id |
-| 8 | 8 | assignment_id |
+| 0 | 4 | session_id |
+| 4 | 12 | reserved |
 | 16 | 16 | archive_id (zero for a new export) |
 | 32 | 8 | resume_transfer_id (zero for a new export) |
 | 40 | 4 | highest_verified_chunk (0xFFFFFFFF none) |
@@ -146,12 +151,13 @@ Archive trailer (16)
 | 5 | 1 | format_minor = 0 |
 | 6 | 2 | header_size = 64 |
 | 8 | 8 | device_uid |
-| 16 | 8 | assignment_id (pseudonymous) |
-| 24 | 8 | session_id |
-| 32 | 16 | archive_id |
-| 48 | 8 | export_utc_seconds |
-| 56 | 2 | section_count |
-| 58 | 2 | flags = 0 |
+| 16 | 4 | session_id |
+| 20 | 4 | reserved |
+| 24 | 16 | archive_id |
+| 40 | 8 | export_utc_seconds |
+| 48 | 2 | section_count |
+| 50 | 2 | flags = 0 |
+| 52 | 8 | reserved |
 | 60 | 4 | header_crc32 over bytes 0..59 |
 
 ### 4.2 Section header (16)
@@ -160,32 +166,63 @@ Archive trailer (16)
 
 | Type | Section | Items |
 |---|---|---|
-| 0x0001 | MANIFEST | session summary then segment manifests, in NAND payload encoding (sections 5.4, 5.5) |
-| 0x0002 | ECG_TRANSACTIONS | transaction records (4.3), ascending transaction sequence |
-| 0x0003 | GAPS | 16-byte gap entries (NAND 5.4) including invalid/uncertain pages |
-| 0x0004 | EVENTS | events for the session, BLE v1 event encoding with u16 length prefix |
+| 0x0001 | MANIFEST | one 40-byte session manifest (4.3) |
+| 0x0002 | ECG_PAGES | page records (4.4), in write order |
+| 0x0003 | GAPS | 8-byte entries for invalid or unreadable pages (4.5) |
+| 0x0004 | EVENTS | 16-byte event records from the event ring for this session (4.6) |
 
-### 4.3 Transaction record
-
-48-byte header followed by `payload_length` bytes copied unchanged from the validated NAND page:
+### 4.3 Session manifest (40)
 
 | Off | Size | Field |
 |---:|---:|---|
-| 0 | 8 | transaction_sequence |
-| 8 | 8 | segment_id |
-| 16 | 8 | first_sample_sequence |
-| 24 | 4 | sample_count |
-| 28 | 4 | payload_length |
-| 32 | 1 | encoding (0x01 RAW24) |
-| 33 | 1 | lead_mode |
-| 34 | 1 | channel_count |
-| 35 | 1 | flags: bit0 ECC corrected on read |
-| 36 | 8 | utc_anchor_seconds |
-| 44 | 4 | utc_anchor_subsec_ns |
+| 0 | 4 | session_id |
+| 4 | 4 | start_epoch_seconds |
+| 8 | 4 | end_epoch_seconds |
+| 12 | 1 | lead_mode |
+| 13 | 1 | channel_count |
+| 14 | 3 | channel_order |
+| 17 | 1 | encoding (1 RAW24) |
+| 18 | 2 | sample_rate_hz (250) |
+| 20 | 4 | page_count (valid pages exported) |
+| 24 | 4 | sample_frames |
+| 28 | 4 | missed_samples |
+| 32 | 4 | invalid_page_count |
+| 36 | 2 | first_ecg_block |
+| 38 | 2 | last_ecg_block |
 
-Only pages that passed every validity rule are exported as transactions. Invalid pages appear as GAPS entries; samples are never invented.
+### 4.4 ECG page record
 
-### 4.4 Archive trailer (16)
+A 36-byte record header followed by the page's samples (`sample_count * 3 * channel_count` bytes) and its events (`event_count * 8` bytes, NAND v0.6 event format), copied from a page that passed every validity rule. The archive layout is versioned separately from the NAND page layout.
+
+| Off | Size | Field |
+|---:|---:|---|
+| 0 | 4 | source_page_address (block * 64 + page) |
+| 4 | 2 | page_sequence |
+| 6 | 1 | mode |
+| 7 | 1 | status |
+| 8 | 1 | battery_percent |
+| 9 | 1 | flash_good_percent |
+| 10 | 1 | event_count |
+| 11 | 1 | flags: bit0 ECC corrected on read |
+| 12 | 4 | session_id |
+| 16 | 4 | epoch_seconds |
+| 20 | 2 | epoch_ms |
+| 22 | 2 | sample_count |
+| 24 | 2 | missed_count |
+| 26 | 2 | accel_x |
+| 28 | 2 | accel_y |
+| 30 | 2 | accel_z |
+| 32 | 4 | reserved |
+
+### 4.5 Gap entry (8)
+
+`page_address u32, reason u8 (1 uncorrectable ECC, 2 CRC/format invalid, 3 erased inside session), reserved u8, previous_page_sequence u16`. Samples are never invented for these pages.
+
+### 4.6 Event record (16)
+
+`event_sequence u32, epoch_seconds u32 (page epoch + time_ref), event_code u16, reserved u16, data u32`.
+
+### 4.7 Archive trailer (16)
 
 `magic 'HLAE' 4, section_count u32, total_length u64` (total archive length including trailer).
 
@@ -199,6 +236,7 @@ Only pages that passed every validity rule are exported as transactions. Invalid
 |---|---|
 | Response type = request \| 0x80; ERROR only for unattributable frames | U-1 |
 | All non-OPEN payloads defined | U-2 |
+| LIST_RECORDINGS, BEGIN_EXPORT and archive sections aligned to NAND v0.6 (32-bit session id, page records) | NAND v0.6 |
 | Archive format v1 | U-3 |
 | New types 0x10-0x12: configuration and time status | consistency with BLE |
 | Firmware update over USB recorded as OPEN proposal | gap |

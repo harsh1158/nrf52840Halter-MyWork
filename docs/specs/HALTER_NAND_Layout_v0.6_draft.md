@@ -124,18 +124,25 @@ A page is accepted only if: no uncorrectable ECC; magic, version, page_type, mod
 
 - **Recording:** new events are held in RAM and written in the next ECG page (about every 1.6-4.1 s). On power loss, at most one page of events is lost, the same as samples.
 - **Not recording:** events are buffered in RAM and written as an EVENT page to the ring when 507 are pending, when a critical event occurs, or before `time_ref` would exceed 65,535 s.
-- **Audit events** (start, stop, pause, resume, time correction, authorization, export) are also written to the ring, so they survive ECG reclamation.
+- **Every event is also copied to the ring** (batched in RAM, written as full EVENT pages). The ring is the event history served over BLE and USB; ECG-page events keep their exact frame position. Audit and critical events (start, stop, pause, resume, time correction, authorization, export, storage/RTC faults) flush a ring page immediately, so they survive power loss and ECG reclamation. Other ring copies may be lost on power loss; their ECG-page copy remains.
+- A ring page holds events of one session only; a session change flushes the page.
 - **Ring:** 4 blocks, about 129,000 events. Erasing the oldest ring block is allowed only while acquisition is stopped (A217).
+
+### 5.1 EVENT page header use
+
+EVENT pages use the common header with: `mode` 0, `sample_count` 0, `missed_count` 0, `session_id` of the events (0 if none), `epoch` of the page start. Bytes 24..27 (accel_x/accel_y in ECG pages) hold **first_event_sequence u32**; bytes 28..29 are 0.
+
+`event_sequence` is a 32-bit counter of events written to the ring, never reset. Event `i` in a ring page has sequence `first_event_sequence + i`. BLE and USB event history use this sequence for paging.
 
 ## 6. Internal flash metadata (ZMS/NVS)
 
 | Key | Record | Size | Written when |
 |---|---|---|---|
 | 0x01 | format: layout version, NAND ID, event ring and reserve block numbers | ~16 B | format |
-| 0x02 | checkpoint: current ECG block u16, current event block u16, page_sequence u16, session_id u32, recording_state u8, lead_mode u8, flags u16 | 16 B | every 8th ECG block close, every state change |
+| 0x02 | checkpoint: current ECG block u16, current event block u16, page_sequence u16, recording_state u8, lead_mode u8, session_id u32, next_event_sequence u32, session_frames u32, session_missed u32, flags u16, reserved u16 | 28 B | every 8th ECG block close, every state change |
 | 0x03 | bad-block list (u16 per block) | <= 200 B | factory scan, runtime bad block |
 | 0x04 | configuration (TLV registry, v0.5 section 7) | < 256 B | accepted config change |
-| 0x10+n | session record: session_id, start epoch, first/last ECG block, channel order, export state | 24 B | session start/stop/export |
+| 0x10+n | session record: session_id u32, start epoch u32, end epoch u32, first ECG block u16, last ECG block u16, lead_mode u8, channel_order 3 B, export_state u8, reserved 3 B, session_frames u32, session_missed u32 | 32 B | session start, pause/resume, stop, export |
 
 **No internal flash erase while recording (D-8).** Flash bits can only be reset by erasing a whole 4 KB page, and an erase stalls the CPU for up to about 85 ms (about 21 samples). Therefore:
 - The checkpoint is written every 8th ECG block close (every 15.4 min at three channels, 46 min at one channel) and on every state change. Recovery scans forward at most 8 blocks (512 page headers) from the checkpoint.
@@ -158,9 +165,78 @@ Page buffer: up to 4,056 bytes. Staging while the page is being programmed must 
 
 ## 9. Effect on other documents
 
-- BLE ICD v0.3 and USB ICD v0.2 drafts reference v0.5 metadata records (manifests, session summary). They must be updated to this layout before WBS 1.5.
-- Phone internet status needs a BLE command for the phone to report it (proposed `REPORT_PHONE_STATUS`, opcode 0x0006, 1-byte payload).
+- BLE ICD v0.3 and USB ICD v0.2 drafts updated to this layout (2026-10-23).
+- Phone internet status is reported by the phone with BLE `REPORT_PHONE_STATUS` (opcode 0x0006).
 - 2-byte `page_sequence` and 4-byte `session_id`/`epoch_seconds` replace the 64-bit identifiers of the baseline; `epoch_seconds` is valid until 2106.
+
+## 10a. Configuration key registry (shared with BLE and USB)
+
+Clinical thresholds are OPEN and have no defaults here. Stored in internal flash key 0x04.
+
+| Key | Name | Type | Access | Range / note |
+|---|---|---|---|---|
+| 0x0001 | lead_mode | u8 | service write, stopped only | 1; 2 only after three-lead validation |
+| 0x0002 | sample_rate_hz | u16 | read-only | 250 |
+| 0x0003 | channel_order | 3 x u8 | read-only | from AFE profile |
+| 0x0004 | afe_profile_id | u16 | read-only | |
+| 0x0010 | live_max_batch_frames | u8 | service write | 1..24 |
+| 0x0011 | status_notify_interval_s | u16 | service write | 1..3600 |
+| 0x0012 | accel_enable | u8 | service write, stopped only | 0/1 |
+| 0x0020 | storage_low_warning_percent | u8 | service write | 1..50 |
+| 0x0030 | battery_thresholds | reserved | | OPEN (OQ-009) |
+| 0x0031 | lead_off_thresholds | reserved | | OPEN (OQ-018) |
+| 0x0040 | led_enable | u8 | service write | 0/1 |
+| 0x00F0 | config_version | u32 | read-only | increments on every accepted change |
+
+Unknown keys are rejected. A SET is all-or-nothing and is refused while recording unless the key says otherwise.
+
+## 10b. Event code registry (shared with BLE and USB)
+
+Source is given by the code's high byte. `data` meaning is per code.
+
+| Code | Name | Severity | data |
+|---|---|---|---|
+| 0x0101 | REC_STARTED | INFO | reason |
+| 0x0102 | REC_PAUSED | INFO | reason |
+| 0x0103 | REC_RESUMED | INFO | reason |
+| 0x0104 | REC_STOPPED | INFO | reason |
+| 0x0105 | PRESCRIPTION_EXPIRED | WARNING | 0 |
+| 0x0106 | AUTO_RESUMED | INFO | reset cause |
+| 0x0107 | AUTO_RESUME_BLOCKED | WARNING | blocking condition |
+| 0x0201 | LEAD_OFF | WARNING | lead bitmask |
+| 0x0202 | LEAD_RESTORED | INFO | lead bitmask |
+| 0x0203 | AFE_COMM_FAULT | ERROR | error code |
+| 0x0204 | ACQUISITION_GAP | WARNING | samples missed |
+| 0x0301 | STORAGE_LOW | WARNING | percent left |
+| 0x0302 | RESERVE_WARNING | WARNING | blocks left |
+| 0x0303 | STORAGE_FULL_STOP | ERROR | 0 |
+| 0x0304 | STORAGE_STALL | ERROR | ms |
+| 0x0305 | ECC_CORRECTED | INFO | page address |
+| 0x0306 | ECC_UNCORRECTABLE | ERROR | page address |
+| 0x0307 | RUNTIME_BAD_BLOCK | WARNING | block |
+| 0x0308 | INTEGRITY_FAULT | CRITICAL | page address |
+| 0x0309 | RECOVERY_COMPLETE | INFO | pages scanned |
+| 0x030A | RECOVERY_INCOMPLETE | CRITICAL | page address |
+| 0x0401 | BATTERY_LOW | WARNING | percent |
+| 0x0402 | BATTERY_CRITICAL | CRITICAL | percent |
+| 0x0403 | USB_POWER_ON | INFO | 0 |
+| 0x0404 | USB_POWER_OFF | INFO | 0 |
+| 0x0405 | BROWNOUT_RESET | WARNING | 0 |
+| 0x0501 | RTC_INVALID | CRITICAL | 0 |
+| 0x0502 | TIME_CORRECTED | WARNING | signed seconds delta (clamped) |
+| 0x0601 | AUTH_FAILED | WARNING | reason |
+| 0x0602 | UNAUTHORIZED_COMMAND | WARNING | opcode |
+| 0x0603 | REPLAY_REJECTED | WARNING | request id low 32 bits |
+| 0x0701 | EXPORT_STARTED | INFO | session_id |
+| 0x0702 | EXPORT_VERIFIED | INFO | session_id |
+| 0x0703 | EXPORT_CANCELLED | INFO | session_id |
+| 0x0704 | RECLAMATION_DENIED | INFO | session_id |
+| 0x0801 | BOOT | INFO | firmware build number |
+| 0x0802 | RESET_CAUSE | INFO | nRF RESETREAS |
+| 0x0803 | FW_UPDATE_STARTED | INFO | 0 |
+| 0x0804 | FW_UPDATE_RESULT | INFO/ERROR | result |
+
+Source mapping: 0x01 FIRMWARE, 0x02 AFE, 0x03 STORAGE, 0x04 POWER, 0x05 FIRMWARE (time), 0x06 AUTHORIZATION, 0x07 SERVICE, 0x08 FIRMWARE.
 
 ## 10. Owner decisions applied (2026-10-23)
 
