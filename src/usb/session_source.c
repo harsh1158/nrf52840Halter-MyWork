@@ -185,3 +185,24 @@ halter_status_t halter_session_source_init(halter_session_source_t *s, halter_st
     (void)src_rewind(s);
     return s->first_addr <= s->last_addr ? HALTER_OK : HALTER_ERR_ERASED;
 }
+
+halter_status_t halter_session_source_init_range(halter_session_source_t *s, halter_storage_t *st,
+                                                 uint32_t session_id, uint32_t first_page,
+                                                 uint32_t last_page, halter_archive_source_t *out)
+{
+    if (s == NULL || st == NULL || out == NULL || !st->mounted || st->page_size > sizeof(s->buf) ||
+        first_page > last_page || last_page >= st->block_count * st->pages_per_block) {
+        return HALTER_ERR_ARG;
+    }
+    memset(s, 0, sizeof(*s));
+    s->st = st;
+    s->session_id = session_id;
+    s->first_addr = first_page;
+    s->last_addr = last_page;
+    out->ctx = s;
+    out->page_size = st->page_size;
+    out->rewind = src_rewind;
+    out->next_page = src_next_page;
+    out->next_event = src_next_event;
+    return src_rewind(s);
+}

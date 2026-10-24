@@ -38,6 +38,7 @@ set(HALTER_CORE_SOURCES
     src/usb/usb_proto.c
     src/usb/archive.c
     src/usb/session_source.c
+    src/usb/export_server.c
 )
 add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
 target_include_directories(halter_core PUBLIC include)
@@ -75,6 +76,7 @@ halter_host_test(test_ble_proto)
 halter_host_test(test_sha256)
 halter_host_test(test_usb_proto)
 halter_host_test(test_archive)
+halter_host_test(test_export_server)
 
 # Independent check of the archive written by test_archive (Python parser, same SHA-256).
 find_package(Python3 COMPONENTS Interpreter)

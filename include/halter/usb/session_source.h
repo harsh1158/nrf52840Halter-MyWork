@@ -31,4 +31,9 @@ typedef struct {
 halter_status_t halter_session_source_init(halter_session_source_t *s, halter_storage_t *st,
                                            uint32_t session_id, halter_archive_source_t *out);
 
+/* As above, but with a known page range (from the session record): no full scan. */
+halter_status_t halter_session_source_init_range(halter_session_source_t *s, halter_storage_t *st,
+                                                 uint32_t session_id, uint32_t first_page,
+                                                 uint32_t last_page, halter_archive_source_t *out);
+
 #endif /* HALTER_SESSION_SOURCE_H */

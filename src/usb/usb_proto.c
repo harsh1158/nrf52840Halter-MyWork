@@ -84,7 +84,13 @@ halter_status_t halter_usb_rx_feed(halter_usb_rx_t *rx, const uint8_t *data, siz
             m++;
         }
         if (m < rx->have && m < 4u) {
-            drop(rx, 1);
+            /* Discard up to the next possible frame start in one step, so a burst of
+             * garbage yields one error instead of one per byte. */
+            size_t n = 1;
+            while (n < rx->have && rx->buf[n] != k_magic[0]) {
+                n++;
+            }
+            drop(rx, n);
             *err_status = HALTER_USB_ERR_BAD_MAGIC;
             return HALTER_ERR_FORMAT;
         }

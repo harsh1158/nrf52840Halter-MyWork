@@ -230,6 +230,14 @@ A 36-byte record header followed by the page's samples (`sample_count * 3 * chan
 
 **Proposal, OPEN.** Options: MCUmgr SMP over a CDC ACM interface (same MCUboot image path as BLE), or the UF2 bootloader for engineering only. No HALTER frame type is defined for firmware until the bootloader decision and signing design (OQ-016) are approved. Updates are refused while recording.
 
+## 5a. Implementation notes (2026-10-24)
+
+- `archive_id` = first 16 bytes of SHA-256(device_uid, session_id, first page, last page): changes whenever the session's stored range changes, so a resume of a changed source is refused.
+- Archive header `export_utc_seconds` holds the session end time, not the wall-clock export time, so a re-derived archive is byte-identical for resume across device resets.
+- Session list comes from 32-byte session records in internal flash (keys 0x0110-0x011F, last 16 sessions): session id, start/end epoch, first/last NAND page, frames, missed, lead mode, export state.
+- Bad magic resynchronises to the next possible frame start: one ERROR per garbage burst.
+- Authentication (AUTH_BEGIN/AUTH_RESPONSE) remains OPEN; engineering builds export without it and must not hold patient data.
+
 ## 6. Changes from v0.1
 
 | Change | Fixes |
