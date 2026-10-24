@@ -12,7 +12,7 @@ tools/halter_archive.py, and only then FILE.part becomes FILE. A finished
 export is never treated as permission to delete anything on the device.
 
 Needs pyusb (project venv) and permission to open the device: see
-tools/udev/99-halter.rules.
+tools/udev/70-halter.rules.
 """
 import argparse
 import hashlib
