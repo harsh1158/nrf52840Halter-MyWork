@@ -47,3 +47,4 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Recovery after real power cut (USB unplug): no acknowledged page lost, sequence continues | WBS 4.2; A126 | firmware/src/storage_bench.c | hardware | PASS (1 cut, between writes) |
 | Real power cut during continuous writing (unplug): no acknowledged page lost, in-flight page only | WBS 4.2; A126 | firmware/src/storage_bench.c | hardware | PASS (2026-10-23) |
 | Power cut inside the ~0.7 ms NAND program window (torn page on hardware) | WBS 4.2; A126 | needs switched-supply fixture | hardware | NOT RUN (covered in simulation, WBS 2.3) |
+| ADS1293 REVID and default registers on hardware | WBS 5.1 step 1 | firmware/src/afe_probe.c | hardware | FAIL 2026-10-24: REVID 0x00 (dry MOSI joint, HB-12); re-run after rework |
