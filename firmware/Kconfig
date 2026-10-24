@@ -17,6 +17,14 @@ config HALTER_NAND_PROBE
 	  Reads NAND ID, feature registers, ONFI parameter page and factory
 	  bad-block marks. Never programs or erases.
 
+config HALTER_AFE_PROBE
+	bool "Read-only ADS1293 identification at boot (bench bring-up)"
+	default y
+	select SPI
+	select GPIO
+	help
+	  Pulses RSTB, reads REVID and default registers. Writes nothing.
+
 config HALTER_NAND_BENCH
 	bool "DESTRUCTIVE NAND driver bench test at boot (blocks 4080-4085)"
 	default n

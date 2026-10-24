@@ -1,0 +1,16 @@
+description: |
+  TI ADS1293 ECG analog front end on SPI (mode 0, 16-bit register frames).
+
+compatible: "halter,ads1293"
+
+include: spi-device.yaml
+
+properties:
+  drdy-gpios:
+    type: phandle-array
+    required: true
+    description: DRDYB output of the ADS1293 (active low).
+  reset-gpios:
+    type: phandle-array
+    required: true
+    description: RSTB input of the ADS1293 (active low).

@@ -92,6 +92,10 @@ int main(void)
 #ifdef CONFIG_HALTER_NAND_PROBE
     (void)halter_nand_probe();
 #endif
+#ifdef CONFIG_HALTER_AFE_PROBE
+    extern int halter_afe_probe(void);
+    (void)halter_afe_probe();
+#endif
 #ifdef CONFIG_HALTER_NAND_BENCH
     extern int halter_nand_bench(void);
     (void)halter_nand_bench();

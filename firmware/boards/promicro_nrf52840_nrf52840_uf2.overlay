@@ -6,7 +6,12 @@
  *     SCK  P0.17   MOSI P0.22   MISO P0.20   CS# P0.24 (active low)
  *     WP#/HOLD# not connected to the MCU (wired inactive at the NAND)
  *
- * SPIM2 (EasyDMA) at 8 MHz, the baseline conservative clock.
+ *   ADS1293 AFE, own bus (owner-stated 2026-10-24), SPI mode 0:
+ *     SCLK P1.01   SDI(MOSI) P1.04   SDO(MISO) P1.02   CSB P1.06
+ *     DRDYB P1.11 (input)   RSTB P0.02 (output)   ALARMB not connected (polled instead)
+ *     Clock: 4.096 MHz crystal on the module (XTAL1/XTAL2)
+ *
+ * NAND on SPIM2 (EasyDMA) at 8 MHz, the baseline conservative clock; AFE on SPIM1.
  * Unused board buses are disabled so their pins are not driven.
  */
 &pinctrl {
@@ -25,6 +30,42 @@
 				<NRF_PSEL(SPIM_MISO, 0, 20)>;
 			low-power-enable;
 		};
+	};
+};
+
+&pinctrl {
+	spi1_afe_default: spi1_afe_default {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 1, 1)>,
+				<NRF_PSEL(SPIM_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIM_MISO, 1, 2)>;
+		};
+	};
+
+	spi1_afe_sleep: spi1_afe_sleep {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 1, 1)>,
+				<NRF_PSEL(SPIM_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIM_MISO, 1, 2)>;
+			low-power-enable;
+		};
+	};
+};
+
+&spi1 {
+	compatible = "nordic,nrf-spim";
+	status = "okay";
+	pinctrl-0 = <&spi1_afe_default>;
+	pinctrl-1 = <&spi1_afe_sleep>;
+	pinctrl-names = "default", "sleep";
+	cs-gpios = <&gpio1 6 GPIO_ACTIVE_LOW>;
+
+	afe0: ads1293@0 {
+		compatible = "halter,ads1293";
+		reg = <0>;
+		spi-max-frequency = <1000000>;
+		drdy-gpios = <&gpio1 11 GPIO_ACTIVE_LOW>;
+		reset-gpios = <&gpio0 2 GPIO_ACTIVE_LOW>;
 	};
 };
 
