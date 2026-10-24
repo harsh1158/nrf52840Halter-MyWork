@@ -261,6 +261,10 @@ Rules: rejected with `ERR_INVALID_STATE` unless recording is stopped (EMB-OTA-00
 
 NAND Layout v0.6 section 10b (shared registry).
 
+### 10.3 Sample period instead of sample rate (D-9, 2026-10-24)
+
+The ECG rate is 266.67 SPS (not an integer), so wherever wire schema v0.1 has `sample_rate_hz` (u16) this ICD uses **`sample_period_us`** (u16, microseconds; 3,750 under D-9). Affected: capabilities offset 12, time_anchor offset 24. Sizes and offsets are unchanged. The app maps sample index `n` to time as `anchor_time + (n - anchor_sample_index) x sample_period_us`.
+
 ## 11. Changes from v0.2 / schema v0.1
 
 | Change | Fixes |
@@ -275,5 +279,5 @@ NAND Layout v0.6 section 10b (shared registry).
 | OTA proposal via MCUboot + MCUmgr SMP, gated by REQUEST_FOTA | gap |
 | AUTHORIZE_RECLAMATION always rejected over BLE | A214 |
 | REPORT_PHONE_STATUS (0x0006) | D-6 |
-| **Pending (D-9):** capabilities and time anchor carry `sample_rate_hz` as u16 = 250; must change to a sample period (ns) before WBS 1.5 | D-9 |
+| D-9: `sample_rate_hz` (u16) replaced by `sample_period_us` (u16, 3750 for 266.67 SPS) in capabilities (offset 12) and time anchor (offset 24); same size and offsets (section 10.3) | D-9 |
 | Event history from NAND event ring; stored-to-v1 event mapping | NAND v0.6 |

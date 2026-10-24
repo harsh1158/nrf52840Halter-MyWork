@@ -33,6 +33,7 @@ set(HALTER_CORE_SOURCES
     src/afe/ads1293.c
     src/acq/acquisition.c
     src/app/lifecycle.c
+    src/ble/ble_proto.c
 )
 add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
 target_include_directories(halter_core PUBLIC include)
@@ -65,6 +66,7 @@ halter_host_test(test_onfi)
 halter_host_test(test_ads1293)
 halter_host_test(test_acquisition)
 halter_host_test(test_lifecycle)
+halter_host_test(test_ble_proto)
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
