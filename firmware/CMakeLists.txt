@@ -19,12 +19,17 @@ target_sources(app PRIVATE
     ${HALTER_ROOT}/src/acq/acquisition.c
     ${HALTER_ROOT}/src/app/lifecycle.c
     ${HALTER_ROOT}/src/ble/ble_proto.c
+    ${HALTER_ROOT}/src/util/sha256.c
+    ${HALTER_ROOT}/src/usb/usb_proto.c
+    ${HALTER_ROOT}/src/usb/archive.c
+    ${HALTER_ROOT}/src/usb/session_source.c
+    ${HALTER_ROOT}/src/usb/export_server.c
     src/main.c
 )
 target_include_directories(app PRIVATE src)
 target_sources(app PRIVATE src/drivers/spi_nand.c)
 target_sources_ifdef(CONFIG_HALTER_NAND_PROBE app PRIVATE src/nand_probe.c)
-target_sources_ifdef(CONFIG_HALTER_BLE app PRIVATE src/ble_service.c src/app.c src/kv_nvs.c)
+target_sources_ifdef(CONFIG_HALTER_BLE app PRIVATE src/ble_service.c src/app.c src/kv_nvs.c src/usb_halter.c)
 target_sources_ifdef(CONFIG_HALTER_AFE_PROBE app PRIVATE src/afe_probe.c)
 target_sources_ifdef(CONFIG_HALTER_NAND_BENCH app PRIVATE src/nand_bench.c)
 target_sources_ifdef(CONFIG_HALTER_STORAGE_BENCH app PRIVATE src/storage_bench.c)

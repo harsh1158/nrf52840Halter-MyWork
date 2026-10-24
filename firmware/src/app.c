@@ -15,12 +15,14 @@
  */
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <nrfx.h>
 
 #include "drivers/spi_nand.h"
 #include "halter/acq/acquisition.h"
 #include "halter/app/lifecycle.h"
 #include "halter/ble/ble_proto.h"
 #include "halter/storage/storage.h"
+#include "halter/usb/export_server.h"
 #include "halter/util/le.h"
 #include "kv_nvs.h"
 
@@ -62,6 +64,13 @@ static uint64_t g_session_frames;
 static uint32_t g_pages_written;
 static uint16_t g_last_reason;
 static volatile bool g_ready; /* storage mounted and lifecycle restored */
+
+/* Session record for the current session (internal flash, NAND v0.6 s6). */
+static halter_session_record_t g_rec;
+static halter_export_server_t g_export;
+static uint64_t g_device_uid;
+
+static void save_rec_locked(void);
 
 /* Time: only from SET_TIME (no RTC). */
 static bool g_time_valid;
@@ -179,8 +188,54 @@ static void stop_acq_locked(void)
         irq_unlock(key);
     }
     (void)halter_storage_set_recording(&g_st, false);
+    if (g_rec.session_id == g_lc.session_id && g_rec.first_page != 0xFFFFFFFFu) {
+        g_rec.last_page = g_st.last_page;
+        g_rec.end_epoch = now_s();
+        g_rec.frames = (uint32_t)g_session_frames;
+        g_rec.missed = g_acq.total_missed;
+        save_rec_locked();
+    }
     LOG_INF("acquisition stopped: %u pages written this boot, %u samples this session",
             g_pages_written, (uint32_t)g_session_frames);
+}
+
+static uint16_t rec_key(uint32_t session)
+{
+    return (uint16_t)(HALTER_KV_KEY_SESSION_BASE + (session % HALTER_SESSION_RECORDS));
+}
+
+static void save_rec_locked(void)
+{
+    uint8_t b[HALTER_SESSION_RECORD_SIZE];
+    halter_session_record_encode(&g_rec, b);
+    if (g_rec.session_id != 0u &&
+        g_st.kv.ops->write(g_st.kv.ctx, rec_key(g_rec.session_id), b, sizeof(b)) != HALTER_OK) {
+        LOG_ERR("session record write failed");
+    }
+}
+
+static void load_rec(uint32_t session)
+{
+    uint8_t b[HALTER_SESSION_RECORD_SIZE];
+    size_t len = 0;
+    memset(&g_rec, 0, sizeof(g_rec));
+    if (session != 0u &&
+        g_st.kv.ops->read(g_st.kv.ctx, rec_key(session), b, sizeof(b), &len) == HALTER_OK &&
+        len == sizeof(b)) {
+        (void)halter_session_record_decode(&g_rec, b);
+        if (g_rec.session_id != session) {
+            memset(&g_rec, 0, sizeof(g_rec));
+        }
+    }
+}
+
+/* Last written ECG page from the storage cursor (after recovery). */
+static uint32_t last_written_page(void)
+{
+    if (g_st.ecg_index > 0u) {
+        return (uint32_t)g_st.ecg_block * g_st.pages_per_block + g_st.ecg_index - 1u;
+    }
+    return g_st.ecg_block > g_st.first_ecg ? (uint32_t)g_st.ecg_block * g_st.pages_per_block - 1u : 0u;
 }
 
 /* Apply lifecycle outputs: acquisition, events, persistence. */
@@ -249,6 +304,11 @@ static void storage_worker(void *a, void *b, void *c)
             irq_unlock(key);
             if (s == HALTER_OK) {
                 g_pages_written++;
+                if (g_rec.session_id == g_lc.session_id && g_rec.first_page == 0xFFFFFFFFu) {
+                    g_rec.first_page = g_st.last_page;
+                    g_rec.last_page = g_st.last_page;
+                    save_rec_locked();
+                }
             } else if (s == HALTER_ERR_FULL) {
                 halter_lc_condition(&g_lc, HALTER_HOLD_STORAGE_FULL, &o);
             } else {
@@ -353,6 +413,14 @@ uint16_t halter_app_command(uint16_t opcode, const uint8_t *p, uint16_t plen, ui
             r = halter_lc_start(&g_lc, TEST_PERMS, reason, now_s(), &chk, g_lc.session_id + 1u, &o);
             if (r == HALTER_LC_OK) {
                 g_session_frames = 0;
+                k_mutex_lock(&g_storage_lock, K_FOREVER);
+                memset(&g_rec, 0, sizeof(g_rec));
+                g_rec.session_id = g_lc.session_id;
+                g_rec.start_epoch = now_s();
+                g_rec.first_page = 0xFFFFFFFFu;
+                g_rec.lead_mode = 1;
+                save_rec_locked();
+                k_mutex_unlock(&g_storage_lock);
             }
         } else if (opcode == 0x0012) {
             r = halter_lc_pause(&g_lc, TEST_PERMS, reason, &o);
@@ -388,6 +456,56 @@ uint16_t halter_app_command(uint16_t opcode, const uint8_t *p, uint16_t plen, ui
     }
 }
 
+/* ---- USB export hooks ---- */
+
+static void export_lock(void *c)
+{
+    ARG_UNUSED(c);
+    k_mutex_lock(&g_storage_lock, K_FOREVER);
+}
+
+static void export_unlock(void *c)
+{
+    ARG_UNUSED(c);
+    k_mutex_unlock(&g_storage_lock);
+}
+
+static bool export_acq_active(void *c)
+{
+    ARG_UNUSED(c);
+    return g_acq_running || g_lc.state == HALTER_REC_RECORDING;
+}
+
+static uint32_t export_now(void *c)
+{
+    ARG_UNUSED(c);
+    return now_s();
+}
+
+/* Called with the storage lock held. Verified export only: never reclamation. */
+static void export_verified(void *c, uint32_t session, const uint8_t sha[32])
+{
+    ARG_UNUSED(c);
+    halter_session_record_t keep = g_rec;
+    load_rec(session);
+    if (g_rec.session_id == session) {
+        g_rec.export_state = HALTER_EXPORT_VERIFIED;
+        save_rec_locked();
+    }
+    halter_lc_output_t o = {.event_count = 1, .event_code = {0x0702}, .event_data = {session}};
+    write_events_locked(&o);
+    LOG_INF("export of session %u verified, sha256 %02x%02x%02x%02x...", session, sha[0], sha[1],
+            sha[2], sha[3]);
+    if (keep.session_id != session) {
+        g_rec = keep; /* current session record stays loaded */
+    }
+}
+
+halter_export_server_t *halter_app_export_server(void)
+{
+    return g_ready && g_storage_ok ? &g_export : NULL;
+}
+
 /* ---- boot ---- */
 
 int halter_app_start(void)
@@ -413,6 +531,18 @@ int halter_app_start(void)
     halter_lc_output_t o;
     halter_lc_checks_t chk = checks();
     halter_lc_on_boot(&g_lc, g_storage_ok, now_s(), &chk, &o);
+    if (g_storage_ok) {
+        load_rec(g_lc.session_id);
+        if (g_rec.session_id != 0u && g_rec.first_page != 0xFFFFFFFFu &&
+            (g_lc.state == HALTER_REC_INTERRUPTED || g_lc.state == HALTER_REC_PAUSED)) {
+            /* Pages written before the reset belong to this session: extend its range. */
+            uint32_t last = last_written_page();
+            if (last > g_rec.last_page) {
+                g_rec.last_page = last;
+                save_rec_locked();
+            }
+        }
+    }
     halter_lc_output_t o2 = {0};
     if (g_lc.state == HALTER_REC_IDLE || g_lc.state == HALTER_REC_FINALIZED) {
         (void)halter_lc_provision(&g_lc, TEST_PERMS, &k_test_rx, &o2);
@@ -425,6 +555,15 @@ int halter_app_start(void)
             g_lc.hold, g_lc.session_id, g_lc.segment, g_time_valid ? "valid" : "INVALID: use SET_TIME");
     k_timer_start(&sample_timer, K_USEC(PERIOD_US), K_USEC(PERIOD_US));
     k_work_schedule(&lc_tick_work, K_SECONDS(1));
+    static const halter_export_hooks_t hooks = {
+        .ctx = NULL, .lock = export_lock, .unlock = export_unlock,
+        .acquisition_active = export_acq_active, .now = export_now,
+        .export_verified = export_verified};
+    uint8_t fw[24] = {0, 1, 0, 0}; /* 0.1.0, engineering */
+    g_device_uid = ((uint64_t)NRF_FICR->DEVICEID[1] << 32) | NRF_FICR->DEVICEID[0];
+    if (g_storage_ok) {
+        halter_export_server_init(&g_export, &g_st, &hooks, g_device_uid, fw);
+    }
     g_ready = true;
     return g_storage_ok ? 0 : -EIO;
 }

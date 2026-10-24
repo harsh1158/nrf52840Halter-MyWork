@@ -19,6 +19,11 @@ fi
 for _ in $(seq 1 60); do
     drive="$(find_drive || true)"
     [ -n "$drive" ] && break
+    # Present but not auto-mounted: mount it as the desktop would (user-level udisks).
+    dev="$(lsblk -rn -o NAME,LABEL | awk '$2=="NICENANO"{print "/dev/"$1; exit}')"
+    if [ -n "$dev" ] && command -v udisksctl >/dev/null; then
+        udisksctl mount -b "$dev" >/dev/null 2>&1 || true
+    fi
     sleep 0.5
 done
 if [ -z "$drive" ]; then
