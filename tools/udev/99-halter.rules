@@ -1,0 +1,6 @@
+# HALTER engineering device: allow the logged-in user to open the USB export
+# interface with libusb (tools/usb_export.py). Engineering VID/PID (Zephyr
+# project 0x2fe3:0x0004); a product needs its own VID/PID.
+# Install (admin): sudo cp tools/udev/99-halter.rules /etc/udev/rules.d/ &&
+#                  sudo udevadm control --reload && sudo udevadm trigger
+SUBSYSTEM=="usb", ATTR{idVendor}=="2fe3", ATTR{idProduct}=="0004", MODE="0660", TAG+="uaccess"

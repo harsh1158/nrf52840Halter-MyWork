@@ -26,6 +26,7 @@ set(HALTER_CORE_SOURCES
     src/common/halter_version.c
     src/util/crc32.c
     src/util/raw24.c
+    src/util/sha256.c
     src/flash/nand_geometry.c
     src/flash/page.c
     src/flash/onfi.c
@@ -34,6 +35,7 @@ set(HALTER_CORE_SOURCES
     src/acq/acquisition.c
     src/app/lifecycle.c
     src/ble/ble_proto.c
+    src/usb/usb_proto.c
 )
 add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
 target_include_directories(halter_core PUBLIC include)
@@ -67,6 +69,8 @@ halter_host_test(test_ads1293)
 halter_host_test(test_acquisition)
 halter_host_test(test_lifecycle)
 halter_host_test(test_ble_proto)
+halter_host_test(test_sha256)
+halter_host_test(test_usb_proto)
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
