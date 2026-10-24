@@ -70,3 +70,8 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Reset auto-resume only when recovery, RTC, expiry and checks pass; manual pause survives reset | EMB-BOOT-005 | tests/host/test_lifecycle.c | host | PASS |
 | BLE disconnect/reconnect never change recording state | EMB-REC-008/009 | tests/host/test_lifecycle.c | host | PASS |
 | Authorization permission enforcement (production claims) | OQ-015 | security design | - | NOT RUN (OPEN) |
+| BLE codec: caps, status, live frame, command/result headers match golden vectors packed from the wire schema; MTU batching formula | BLE ICD v0.3 s3-6; schema v0.1 | tests/host/test_ble_proto.c | host | PASS (2026-10-24) |
+| BLE on target: encrypted link required, pairing, capabilities, unknown opcode error, subscribe, live frames continuous with per-sample check | WBS 7.1; ICD s3, s5, s6 | tools/ble_live_test.py | hardware | PASS (2026-10-24, 30 s, 7,992 samples) |
+| Live stream gap flag on dropped notifications | ICD s6.1 | firmware/src/ble_service.c | hardware | NOT RUN (no drops occurred; needs congestion test) |
+| BLE with Android phone, throughput/power, reconnect behaviour | WBS 7.1; OQ-013 | - | hardware | NOT RUN |
+| Production pairing/authorization (roles, claims) | OQ-015 | - | - | NOT RUN (OPEN) |

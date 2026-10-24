@@ -56,6 +56,8 @@ tools/build_fw.sh build/fw-bench -DCONFIG_HALTER_NAND_BENCH=y
 tools/flash_fw.sh build/fw-bench/zephyr/zephyr.uf2
 ```
 
+BLE bench test (PC Bluetooth, see tool header for pairing): `build/venv/bin/python tools/ble_live_test.py 30`
+
 Console: USB CDC ACM, `/dev/ttyACM0`, any baud except 1200 (1200 enters the bootloader in engineering builds).
 
 ## Status
