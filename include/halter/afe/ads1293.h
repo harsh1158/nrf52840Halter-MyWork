@@ -90,13 +90,23 @@ typedef struct {
 halter_status_t halter_ads1293_select_rate(uint32_t rate_num, uint32_t rate_den,
                                            halter_ads1293_rate_t *out);
 
+/* Built-in test signal on channel 1 instead of the inputs (FLEX_CH1_CN TST1). */
+#define HALTER_ADS1293_TEST_NONE 0u
+#define HALTER_ADS1293_TEST_POSITIVE 1u /* +VREF/12 */
+#define HALTER_ADS1293_TEST_NEGATIVE 2u /* -VREF/12 */
+#define HALTER_ADS1293_TEST_ZERO 3u     /* inputs shorted */
+
 /* One-lead configuration. Inputs are ADS1293 pins IN1..IN6 (1..6); rld_in 0 = none. */
 typedef struct {
     uint8_t pos_in;
     uint8_t neg_in;
     uint8_t rld_in;
+    uint8_t test_signal; /* HALTER_ADS1293_TEST_*; NONE for real inputs */
     halter_ads1293_rate_t rate;
 } halter_ads1293_config_t;
+
+/* Expected channel 1 code for a test signal (SNAS602C eq. 2/3, VTEST = VREF/12). */
+uint32_t halter_ads1293_test_code(uint8_t test_signal, uint32_t adcmax);
 
 /* Default routing pending the module schematic: IN1+, IN2-, RLD on IN3, 266.67 SPS. */
 halter_status_t halter_ads1293_default_config(halter_ads1293_config_t *cfg);

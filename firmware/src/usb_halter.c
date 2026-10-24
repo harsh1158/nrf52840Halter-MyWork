@@ -15,6 +15,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/ring_buffer.h>
+#include <zephyr/toolchain.h>
 #include <zephyr/usb/usbd.h>
 
 #include "halter/usb/export_server.h"
@@ -22,7 +23,11 @@
 
 LOG_MODULE_REGISTER(halter_usb, LOG_LEVEL_INF);
 
-halter_export_server_t *halter_app_export_server(void);
+/* Provided by app.c; builds without the app (benches) export nothing. */
+__weak halter_export_server_t *halter_app_export_server(void)
+{
+    return NULL;
+}
 
 /* ---- vendor class ---- */
 

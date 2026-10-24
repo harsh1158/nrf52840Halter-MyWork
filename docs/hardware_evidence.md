@@ -59,8 +59,8 @@ Consequence of one device: the per-device capacity in the feasibility report (~1
 | Item | Value | Level |
 |---|---|---|
 | Board / module | One ADS1293 module (owner) | Owner-stated |
-| SPI bus | Own bus, SPIM1: SCLK P1.01, SDI/MOSI P1.04, SDO/MISO P1.02, CSB P1.06 | Owner-stated 2026-10-24 (first statement had DRDY on P0.22, which conflicts with NAND MOSI; corrected by owner) |
-| DRDYB / RSTB / ALARMB | DRDYB P1.11, RSTB P0.02, ALARMB not wired (error registers polled over SPI) | Owner-stated 2026-10-24 |
+| SPI bus | Own bus, SPIM1: SCLK P1.01, SDI/MOSI **P1.00**, SDO/MISO P1.02, CSB P1.06 | Owner-corrected 2026-10-24 (earlier statements: DRDY on P0.22; then MOSI P1.04, DRDY P1.11, RST P0.02. Firmware used the P1.04/P1.11/P0.02 mapping until the correction, so P0.02 (actually DRDYB, a chip output) was driven by the MCU during those boots) |
+| DRDYB / RSTB / ALARMB | DRDYB **P0.02**, RSTB **P1.11**, ALARMB not wired (error registers polled over SPI) | Owner-corrected 2026-10-24 |
 | Clock source | 4.096 MHz crystal marked "4096 KSS 8ET" on the module, so XTAL1/XTAL2 internal oscillator (OSC_CN SHDN_OSC = 0) | Owner-stated marking; confirm by clock start and DRDY rate in WBS 5.1 step 2 |
 | Electrode wiring / lead mode | One-lead first (baseline) | Doc |
 

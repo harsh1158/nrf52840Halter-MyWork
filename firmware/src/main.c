@@ -107,6 +107,10 @@ int main(void)
     (void)halter_app_start();
     (void)halter_ble_start();
 #endif
+#ifdef CONFIG_HALTER_AFE_BENCH
+    extern int halter_afe_bench(void);
+    (void)halter_afe_bench();
+#endif
 #ifdef CONFIG_HALTER_NAND_BENCH
     extern int halter_nand_bench(void);
     (void)halter_nand_bench();

@@ -60,7 +60,7 @@ static void diagnostics(void)
     k_msleep(2);
     int down = gpio_pin_get_raw(drdy.port, drdy.pin);
     (void)gpio_pin_configure_dt(&drdy, GPIO_INPUT);
-    LOG_INF("diag DRDYB P1.11: with pull-up %d, with pull-down %d -> %s", up, down,
+    LOG_INF("diag DRDYB P0.02: with pull-up %d, with pull-down %d -> %s", up, down,
             (up == 1 && down == 1) ? "driven high (chip powered, idle)"
             : (up == 0 && down == 0) ? "driven low (or shorted to GND)"
                                      : "follows the pull (not driven: chip unpowered, in reset, or pin open)");

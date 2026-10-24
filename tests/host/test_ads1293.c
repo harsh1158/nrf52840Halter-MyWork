@@ -242,6 +242,35 @@ static void test_out_of_range_code_rejected(void)
     teardown();
 }
 
+static void test_builtin_test_signals(void)
+{
+    /* Expected codes at ADCMAX 0xF30000: zero 0x798000, +/- 7/48 x ADCMAX = 0x237000 (2,322,432). */
+    CHECK_EQ(halter_ads1293_test_code(HALTER_ADS1293_TEST_ZERO, 0xF30000), 0x798000);
+    CHECK_EQ(halter_ads1293_test_code(HALTER_ADS1293_TEST_POSITIVE, 0xF30000), 0x9CF000);
+    CHECK_EQ(halter_ads1293_test_code(HALTER_ADS1293_TEST_NEGATIVE, 0xF30000), 0x561000);
+    static const uint8_t modes[] = {HALTER_ADS1293_TEST_POSITIVE, HALTER_ADS1293_TEST_NEGATIVE,
+                                    HALTER_ADS1293_TEST_ZERO};
+    for (size_t i = 0; i < 3; i++) {
+        setup();
+        halter_ads1293_config_t cfg;
+        CHECK_EQ(halter_ads1293_default_config(&cfg), HALTER_OK);
+        cfg.test_signal = modes[i];
+        CHECK_EQ(halter_ads1293_configure_and_start(&g_bus, &cfg), HALTER_OK);
+        CHECK_EQ(halter_ads1293_sim_peek(g_sim, ADS1293_FLEX_CH1_CN), (uint8_t)((modes[i] << 6) | 0x0A));
+        halter_ads1293_sim_advance_ns(g_sim, 7ull * 3750000ull);
+        uint32_t code = 0;
+        CHECK_EQ(halter_ads1293_read_ch1(&g_bus, &code), HALTER_OK);
+        CHECK_EQ(code, halter_ads1293_test_code(modes[i], 0xF30000));
+        teardown();
+    }
+    setup();
+    halter_ads1293_config_t cfg;
+    CHECK_EQ(halter_ads1293_default_config(&cfg), HALTER_OK);
+    cfg.test_signal = 4;
+    CHECK_EQ(halter_ads1293_configure_and_start(&g_bus, &cfg), HALTER_ERR_ARG);
+    teardown();
+}
+
 static void test_stop_halts_conversions(void)
 {
     setup();
@@ -269,6 +298,7 @@ int main(void)
     RUN(test_missed_reads_counted);
     RUN(test_error_registers);
     RUN(test_out_of_range_code_rejected);
+    RUN(test_builtin_test_signals);
     RUN(test_stop_halts_conversions);
     return TEST_RESULT();
 }

@@ -117,6 +117,10 @@ static double signal_uv(double t)
 
 static uint32_t code_for(const halter_ads1293_sim_t *s, uint32_t n)
 {
+    uint8_t tst = (uint8_t)(s->reg[ADS1293_FLEX_CH1_CN] >> 6);
+    if (tst != 0u) {
+        return halter_ads1293_test_code(tst, adcmax(s)); /* built-in DC test signal */
+    }
     double t = (double)n * (double)decimation(s) / (double)fs_hz(s);
     double vdiff = signal_uv(t) * 1e-6;
     double frac = 3.5 * vdiff / (2.0 * VREF_V) + 0.5;

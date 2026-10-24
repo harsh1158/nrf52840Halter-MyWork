@@ -41,6 +41,15 @@ config HALTER_AFE_PROBE
 	help
 	  Pulses RSTB, reads REVID and default registers. Writes nothing.
 
+config HALTER_AFE_BENCH
+	bool "ADS1293 bench test with built-in test signals (no NAND writes)"
+	default n
+	select SPI
+	select GPIO
+	help
+	  Configures the ADS1293 with its internal test signals, measures the
+	  DRDY rate and checks sample codes against the datasheet.
+
 config HALTER_NAND_BENCH
 	bool "DESTRUCTIVE NAND driver bench test at boot (blocks 4080-4085)"
 	default n

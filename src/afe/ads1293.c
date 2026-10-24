@@ -118,7 +118,8 @@ halter_status_t halter_ads1293_configure_and_start(const halter_afe_bus_t *bus,
 {
     if (bus == NULL || cfg == NULL || !input_ok(cfg->pos_in, false) ||
         !input_ok(cfg->neg_in, false) || !input_ok(cfg->rld_in, true) ||
-        cfg->pos_in == cfg->neg_in || r2_bits(cfg->rate.r2) == 0u ||
+        cfg->pos_in == cfg->neg_in || cfg->test_signal > HALTER_ADS1293_TEST_ZERO ||
+        r2_bits(cfg->rate.r2) == 0u ||
         r3_bits(cfg->rate.r3) == 0u) {
         return HALTER_ERR_ARG;
     }
@@ -128,7 +129,7 @@ halter_status_t halter_ads1293_configure_and_start(const halter_afe_bus_t *bus,
         uint8_t val;
     } seq[] = {
         {ADS1293_CONFIG, ADS1293_CONFIG_STANDBY},
-        {ADS1293_FLEX_CH1_CN, (uint8_t)((cfg->pos_in << 3) | cfg->neg_in)},
+        {ADS1293_FLEX_CH1_CN, (uint8_t)((cfg->test_signal << 6) | (cfg->pos_in << 3) | cfg->neg_in)},
         {ADS1293_CMDET_EN, (uint8_t)((1u << (cfg->pos_in - 1u)) | (1u << (cfg->neg_in - 1u)))},
         {ADS1293_RLD_CN, cfg->rld_in},
         {ADS1293_OSC_CN, ADS1293_OSC_STRTCLK}, /* crystal oscillator, clock to digital */
@@ -157,6 +158,22 @@ halter_status_t halter_ads1293_configure_and_start(const halter_afe_bus_t *bus,
         }
     }
     return halter_ads1293_write_reg(bus, ADS1293_CONFIG, ADS1293_CONFIG_START_CON);
+}
+
+uint32_t halter_ads1293_test_code(uint8_t test_signal, uint32_t adcmax)
+{
+    /* ADCOUT = (+-3.5 x VTEST / (2 x VREF) + 1/2) x ADCMAX, VTEST/VREF = 1/12:
+     * offset = 3.5/24 x ADCMAX = 7/48 x ADCMAX. */
+    uint32_t half = adcmax / 2u;
+    uint32_t off = (uint32_t)(((uint64_t)adcmax * 7u + 24u) / 48u);
+    switch (test_signal) {
+    case HALTER_ADS1293_TEST_POSITIVE:
+        return half + off;
+    case HALTER_ADS1293_TEST_NEGATIVE:
+        return half - off;
+    default:
+        return half;
+    }
 }
 
 halter_status_t halter_ads1293_stop(const halter_afe_bus_t *bus)

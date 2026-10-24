@@ -29,8 +29,12 @@ target_sources(app PRIVATE
 target_include_directories(app PRIVATE src)
 target_sources(app PRIVATE src/drivers/spi_nand.c)
 target_sources_ifdef(CONFIG_HALTER_NAND_PROBE app PRIVATE src/nand_probe.c)
-target_sources_ifdef(CONFIG_HALTER_BLE app PRIVATE src/ble_service.c src/app.c src/kv_nvs.c src/usb_halter.c)
+# USB (console + export interface) is always built: it carries the console and the
+# 1200-baud bootloader entry, so no build may lose it.
+target_sources(app PRIVATE src/usb_halter.c)
+target_sources_ifdef(CONFIG_HALTER_BLE app PRIVATE src/ble_service.c src/app.c src/kv_nvs.c)
 target_sources_ifdef(CONFIG_HALTER_AFE_PROBE app PRIVATE src/afe_probe.c)
+target_sources_ifdef(CONFIG_HALTER_AFE_BENCH app PRIVATE src/afe_bench.c)
 target_sources_ifdef(CONFIG_HALTER_NAND_BENCH app PRIVATE src/nand_bench.c)
 target_sources_ifdef(CONFIG_HALTER_STORAGE_BENCH app PRIVATE src/storage_bench.c)
 if(CONFIG_HALTER_STORAGE_BENCH AND NOT CONFIG_HALTER_BLE)
