@@ -115,3 +115,9 @@ Draft specifications closing S-1..S-9, B-1..B-5 and U-1..U-3 are in `docs/specs/
 ### Owner decisions changing the baseline (2026-10-23)
 
 Recorded in `docs/specs/HALTER_NAND_Layout_v0.6_draft.md` section 10 (D-1 to D-8). They change Storage Spec v0.4 sections 4, 7 and 10 and decisions A202/A207: compact 32-byte page header and 8-byte trailer, hardware-counted missed samples (per-page count plus gap events), 2-byte page sequence, metadata moved to MCU internal flash, events embedded in ECG pages plus a 4-block event ring. Baseline files are not edited; the decision register should be updated when the draft is approved.
+
+### New discrepancy found in WBS 5.1 (2026-10-24)
+
+| ID | Type | Finding |
+|---|---|---|
+| A-1 | C | **250 SPS is not achievable with the ADS1293 and its 4.096 MHz crystal.** ECG output rate = fS / (R1 x R2 x R3), fS 102.4 or 204.8 kHz, R1 in {2, 4}, R2 in {4, 5, 6, 8}, R3 in {4, 6, 8, 12, 16, 32, 64, 128} (TI SNAS602C eq. 5, Figures 63-64). Nearest rates: 200, 266.67 (period exactly 3.75 ms), 320 SPS. Exact 250 SPS would need a 3.840 MHz crystal (datasheet allows 3.7-4.5 MHz, with rates and bandwidths scaling). The baseline requirement (250 SPS/channel), the NAND page timestamp rule (frame k = epoch + k x 4 ms), BLE `sample_rate_hz` (u16, integer) and capacity figures all assume 250. Owner/product decision required; not changed silently. |
