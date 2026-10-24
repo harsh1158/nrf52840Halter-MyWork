@@ -19,7 +19,11 @@ LOG_MODULE_REGISTER(afe_bench, LOG_LEVEL_INF);
 
 #define AFE_NODE DT_NODELABEL(afe0)
 #define SAMPLES 266
-#define TOLERANCE 23000 /* about 1% of the +/-VREF/12 test step */
+/* Self-test criteria. The datasheet gives no accuracy for VTEST (= VREF/12, "not a gain
+ * calibration"), so magnitude is checked to +/-5% and the measured deviation is reported. */
+#define MAG_TOL_PERMILLE 50
+#define ZERO_TOL 2000 /* codes, about 0.1% of the test step */
+#define SYM_TOL_PERMILLE 5 /* |pos| vs |neg| */
 
 static const struct spi_dt_spec afe = SPI_DT_SPEC_GET(AFE_NODE, SPI_WORD_SET(8) | SPI_TRANSFER_MSB, 0);
 static const struct gpio_dt_spec drdy = GPIO_DT_SPEC_GET(AFE_NODE, drdy_gpios);
@@ -46,6 +50,8 @@ static void drdy_isr(const struct device *d, struct gpio_callback *cb, uint32_t 
     atomic_inc(&g_drdy_count);
     k_sem_give(&g_drdy_sem);
 }
+
+static int32_t g_mean[4];
 
 static int run_mode(const halter_afe_bus_t *bus, uint8_t mode, const char *name)
 {
@@ -85,7 +91,10 @@ static int run_mode(const halter_afe_bus_t *bus, uint8_t mode, const char *name)
         min = raw < min ? raw : min;
         max = raw > max ? raw : max;
         sum += raw;
-        if (abs((int32_t)code - (int32_t)expect) > TOLERANCE) {
+        int32_t dev = (int32_t)code - (int32_t)expect;
+        int32_t step = (int32_t)expect - (int32_t)(cfg.rate.adcmax / 2u);
+        int32_t lim = mode == HALTER_ADS1293_TEST_ZERO ? ZERO_TOL : abs(step) / 1000 * MAG_TOL_PERMILLE;
+        if (abs(dev) > lim) {
             bad++;
         }
     }
@@ -96,13 +105,15 @@ static int run_mode(const halter_afe_bus_t *bus, uint8_t mode, const char *name)
     uint32_t n = SAMPLES - timeouts;
     int32_t mean = n ? (int32_t)(sum / (int64_t)n) : 0;
     int32_t exp_raw = (int32_t)expect - (int32_t)(cfg.rate.adcmax / 2u);
+    g_mean[mode] = mean;
+    int32_t dev_ppm = exp_raw != 0 ? (int32_t)(((int64_t)(mean - exp_raw) * 1000000) / exp_raw) : 0;
     bool ok = timeouts == 0u && bad == 0u && edges >= 795u && edges <= 805u;
     LOG_INF("%s: DRDY %u in %lld ms (%u.%02u SPS, expect 266.67) | %u samples: min %d max %d "
-            "mean %d (expect %d, diff %d) | out of tolerance %u, timeouts %u | ERROR_LOD 0x%02x "
+            "mean %d (expect %d, diff %d = %d ppm) | out of tolerance %u, timeouts %u | ERROR_LOD 0x%02x "
             "ERROR_STATUS 0x%02x -> %s",
             name, edges, ms, (unsigned)(edges * 1000u / (uint32_t)ms),
             (unsigned)((edges * 100000u / (uint32_t)ms) % 100u), n, min, max, mean, exp_raw,
-            mean - exp_raw, bad, timeouts, err.lod_inputs, err.status, ok ? "PASS" : "FAIL");
+            mean - exp_raw, dev_ppm, bad, timeouts, err.lod_inputs, err.status, ok ? "PASS" : "FAIL");
     k_msleep(20);
     return ok ? 0 : -EIO;
 }
@@ -130,6 +141,14 @@ int halter_afe_bench(void)
     fails += run_mode(&bus, HALTER_ADS1293_TEST_ZERO, "zero") != 0;
     fails += run_mode(&bus, HALTER_ADS1293_TEST_POSITIVE, "positive") != 0;
     fails += run_mode(&bus, HALTER_ADS1293_TEST_NEGATIVE, "negative") != 0;
+    /* Symmetry: |positive - zero| vs |zero - negative|. */
+    int32_t up = g_mean[HALTER_ADS1293_TEST_POSITIVE] - g_mean[HALTER_ADS1293_TEST_ZERO];
+    int32_t dn = g_mean[HALTER_ADS1293_TEST_ZERO] - g_mean[HALTER_ADS1293_TEST_NEGATIVE];
+    int32_t asym = (int32_t)(((int64_t)(up - dn) * 1000) / (up != 0 ? up : 1));
+    bool sym_ok = abs(asym) <= SYM_TOL_PERMILLE;
+    LOG_INF("symmetry: +step %d, -step %d, asymmetry %d permille -> %s", up, dn, asym,
+            sym_ok ? "PASS" : "FAIL");
+    fails += sym_ok ? 0 : 1;
     LOG_INF("AFE bench: %s", fails == 0 ? "PASS" : "FAIL");
     return fails == 0 ? 0 : -EIO;
 }

@@ -47,7 +47,7 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Recovery after real power cut (USB unplug): no acknowledged page lost, sequence continues | WBS 4.2; A126 | firmware/src/storage_bench.c | hardware | PASS (1 cut, between writes) |
 | Real power cut during continuous writing (unplug): no acknowledged page lost, in-flight page only | WBS 4.2; A126 | firmware/src/storage_bench.c | hardware | PASS (2026-10-23) |
 | Power cut inside the ~0.7 ms NAND program window (torn page on hardware) | WBS 4.2; A126 | needs switched-supply fixture | hardware | NOT RUN (covered in simulation, WBS 2.3) |
-| ADS1293 REVID and default registers on hardware | WBS 5.1 step 1 | firmware/src/afe_probe.c | hardware | FAIL 2026-10-24: REVID 0x00 (dry MOSI joint, HB-12); re-run after rework |
+| ADS1293 REVID and default registers on hardware | WBS 5.1 step 1 | firmware/src/afe_probe.c | hardware | PASS after rework and pin correction (CONFIG default differs from datasheet table) |
 | ADS1293 rate selection: exact rates only; 250 SPS refused; 266.67 SPS -> R2 6 / R3 16 / 3.75 ms / ADCMAX 0xF30000 | A-1, D-9; SNAS602C eq. 5, Table 8 | tests/host/test_ads1293.c | host | PASS (2026-10-24) |
 | ADS1293 one-lead configuration written and read back before start; bad routing/rates rejected; registers locked while converting | WBS 5.1; SNAS602C 8.6 | tests/host/test_ads1293.c | sim | PASS |
 | No-response device (REVID 0x00, like the open-joint bench board) detected; never started | WBS 5.1 | tests/host/test_ads1293.c | sim | PASS |
@@ -55,7 +55,7 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Sample read matches generated code; code -> RAW24 lossless offset; codes above ADCMAX rejected, never clipped | D-9; CLAUDE.md integrity | tests/host/test_ads1293.c | sim | PASS |
 | Late reads: DRDY count continues, overruns counted, latest sample returned (no fabrication) | D-7 | tests/host/test_ads1293.c | sim | PASS |
 | Error registers: lead-off per input, out-of-range, latch/clear semantics | SNAS602C 8.3.27-28 | tests/host/test_ads1293.c | sim | PASS |
-| ADS1293 driver on real device; DATA_CH1_ECG byte order | WBS 5.1 | firmware | hardware | NOT RUN (HB-12 dry joint) |
+| ADS1293 driver on real device; DATA_CH1_ECG byte order | WBS 5.1 | firmware/src/afe_bench.c | hardware | PASS (2026-10-24, built-in test signals) |
 | Acquisition: contiguous pages, epoch = start + position x period (D-9) | WBS 5.2; D-9 | tests/host/test_acquisition.c | host | PASS (2026-10-24) |
 | Acquisition: missed samples from DRDY count -> ACQUISITION_GAP at exact frame, missed_count, gap-before-frame-0 bit | D-7 | tests/host/test_acquisition.c | host | PASS |
 | Out-of-range code not stored or clipped: SAMPLE_OUT_OF_RANGE event + gap | CLAUDE.md integrity | tests/host/test_acquisition.c | host | PASS |
@@ -88,3 +88,5 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | USB export on hardware: list, interrupted transfer + device reset + resume, SHA-256 match, FINALIZE -> verified (no reclamation), archive parsed independently, samples and timestamps correct | WBS 7.2; USB ICD s5, s6 | tools/usb_export.py; tools/halter_archive.py | hardware | PASS (2026-10-24, Linux) |
 | USB export throughput, Windows/macOS host binding | OQ-008, OQ-014 | - | hardware | NOT RUN |
 | USB export authentication | OQ-014, OQ-015 | - | - | NOT RUN (OPEN) |
+| ADS1293 output rate 266.67 SPS on hardware (DRDY count) | D-9; EMB-ECG-001 | firmware/src/afe_bench.c | hardware | PASS (800 per 3 s) |
+| ADS1293 real-input acquisition, lead-off detection, noise | EMB-ECG, EMB-LEAD | - | hardware | NOT RUN (no electrodes/signal source, HB-13) |
