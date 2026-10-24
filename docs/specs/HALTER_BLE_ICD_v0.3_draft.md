@@ -275,4 +275,5 @@ NAND Layout v0.6 section 10b (shared registry).
 | OTA proposal via MCUboot + MCUmgr SMP, gated by REQUEST_FOTA | gap |
 | AUTHORIZE_RECLAMATION always rejected over BLE | A214 |
 | REPORT_PHONE_STATUS (0x0006) | D-6 |
+| **Pending (D-9):** capabilities and time anchor carry `sample_rate_hz` as u16 = 250; must change to a sample period (ns) before WBS 1.5 | D-9 |
 | Event history from NAND event ring; stored-to-v1 event mapping | NAND v0.6 |

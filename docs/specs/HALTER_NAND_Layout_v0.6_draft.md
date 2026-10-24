@@ -90,7 +90,7 @@ P-8 ........... trailer
 
 **Sample frame:** one RAW24 sample per channel (3 bytes, signed, little-endian), channels in the order recorded in the session metadata. Frame size 3 bytes (one channel) or 9 bytes (three channels). No per-frame counter (D-7).
 
-**Frame timestamp:** for frame `k` in a page, `t = epoch_seconds.epoch_ms + (k + m) * 4 ms`, where `m` is the total of `missed` in ACQUISITION_GAP events of this page whose `time_ref <= k`. Missing samples are never filled in.
+**Frame timestamp:** for frame `k` in a page, `t = epoch_seconds.epoch_ms + (k + m) * period` (period from session metadata; 3.75 ms under D-9), where `m` is the total of `missed` in ACQUISITION_GAP events of this page whose `time_ref <= k`. Missing samples are never filled in.
 
 **Event (8 bytes):**
 
@@ -191,7 +191,8 @@ Clinical thresholds are OPEN and have no defaults here. Stored in internal flash
 | Key | Name | Type | Access | Range / note |
 |---|---|---|---|---|
 | 0x0001 | lead_mode | u8 | service write, stopped only | 1; 2 only after three-lead validation |
-| 0x0002 | sample_rate_hz | u16 | read-only | 250 |
+| 0x0002 | sample_period_ns | u32 | read-only | 3,750,000 (D-9) |
+| 0x0005 | afe_adcmax | u32 | read-only | 0xF30000 for R2 = 6, R3 = 16 (D-9) |
 | 0x0003 | channel_order | 3 x u8 | read-only | from AFE profile |
 | 0x0004 | afe_profile_id | u16 | read-only | |
 | 0x0010 | live_max_batch_frames | u8 | service write | 1..24 |
@@ -265,3 +266,4 @@ Source mapping: 0x01 FIRMWARE, 0x02 AFE, 0x03 STORAGE, 0x04 POWER, 0x05 FIRMWARE
 | D-6 | Per-page header carries motion x/y/z (16-bit each), status bits incl. optional phone internet, battery %, flash good %. |
 | D-7 | Missed samples tracked by hardware DRDY count; per-page `missed_count` plus ACQUISITION_GAP events at exact frame index. No per-frame counter. |
 | D-8 | Internal flash checkpoint every 8th ECG block and on state changes; no internal flash erase while recording. |
+| D-9 | ECG rate 266.67 SPS (ADS1293 R2 = 6, R3 = 16 at 4.096 MHz crystal); sample period 3,750,000 ns is a session parameter. Frame timestamp = page epoch + (k + missed) x period. Stored RAW24 = ADS1293 code - ADCMAX/2 (lossless offset; ADCMAX recorded per session). Owner 2026-10-24. |
