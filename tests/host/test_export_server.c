@@ -45,7 +45,7 @@ static void hk_verified(void *c, uint32_t session, const uint8_t sha[32])
 /* Record a session through the pipeline and write its session record. */
 static void record(uint32_t session, uint32_t n, uint8_t slot)
 {
-    halter_acq_config_t c = {.page_size = 4096, .session_id = session, .period_ns = 3750000u,
+    halter_acq_config_t c = {.page_size = 4096, .staging_frames = HALTER_ACQ_STAGING_FRAMES, .session_id = session, .period_ns = 3750000u,
                              .adcmax = ADCMAX, .start_epoch_ms = 1800000000000ull + session * 100000000ull};
     CHECK_EQ(halter_acq_init(&g_acq, &c), HALTER_OK);
     uint32_t first = 0xFFFFFFFFu;
@@ -152,6 +152,22 @@ static void fetch_and_ack(uint64_t tid, uint32_t i)
     memcpy(g_file + (size_t)i * 4096u, rp + 18, dlen);
     CHECK_EQ(transact(HALTER_USB_ACK_VERIFIED_CHUNK, tid, rq, 16, &rh, &rp), HALTER_OK);
     CHECK_EQ(halter_get_le32(rp), i);
+}
+
+static void test_session_record_period(void)
+{
+    halter_session_record_t r = {.session_id = 9, .first_page = 1, .last_page = 2,
+                                 .lead_mode = 1, .period_us = 2500}, d;
+    uint8_t b[HALTER_SESSION_RECORD_SIZE];
+    halter_session_record_encode(&r, b);
+    CHECK_EQ(b[30], 0xC4);
+    CHECK_EQ(b[31], 0x09);
+    CHECK_EQ(halter_session_record_decode(&d, b), HALTER_OK);
+    CHECK_EQ(d.period_us, 2500);
+    b[30] = 0;
+    b[31] = 0; /* record written before the profile existed */
+    CHECK_EQ(halter_session_record_decode(&d, b), HALTER_OK);
+    CHECK_EQ(d.period_us, 3750);
 }
 
 static void test_export_flow(void)
@@ -284,6 +300,7 @@ static void test_export_flow(void)
 
 int main(void)
 {
+    RUN(test_session_record_period);
     RUN(test_export_flow);
     return TEST_RESULT();
 }

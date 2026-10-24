@@ -20,6 +20,7 @@
 #include "drivers/spi_nand.h"
 #include "halter/acq/acquisition.h"
 #include "halter/app/lifecycle.h"
+#include "halter/app/profile.h"
 #include "halter/ble/ble_proto.h"
 #include "halter/storage/storage.h"
 #include "halter/usb/export_server.h"
@@ -32,8 +33,6 @@ LOG_MODULE_REGISTER(halter_app, LOG_LEVEL_INF);
 #error "app.c contains engineering stand-ins; production build needs approved security design"
 #endif
 
-#define PERIOD_US 3750u        /* D-9 */
-#define ADCMAX 0xF30000u       /* D-9 */
 #define TEST_PERMS 0x3Fu       /* test-only authorization: all permissions */
 
 /* BLE result codes for lifecycle results (ICD section 10). */
@@ -54,6 +53,7 @@ static halter_kv_t g_kv;
 static bool g_storage_ok;
 static K_MUTEX_DEFINE(g_storage_lock); /* one storage user at a time (single writer) */
 
+static halter_profile_t g_profile; /* lead mode, rate and storage numbers (Kconfig) */
 static halter_lifecycle_t g_lc;
 static halter_acq_t g_acq;
 static volatile bool g_acq_running;
@@ -154,8 +154,9 @@ static void start_acq(void)
 {
     g_acq_running = false;
     halter_acq_config_t c = {.page_size = g_nand.geometry.page_size,
-                             .session_id = g_lc.session_id, .period_ns = PERIOD_US * 1000u,
-                             .adcmax = ADCMAX,
+                             .session_id = g_lc.session_id, .period_ns = g_profile.afe.period_ns,
+                             .adcmax = g_profile.afe.adcmax,
+                             .staging_frames = g_profile.staging_frames,
                              .start_epoch_ms = (uint64_t)(k_uptime_get() + g_time_offset_ms)};
     unsigned key = irq_lock();
     (void)halter_acq_init(&g_acq, &c);
@@ -272,7 +273,7 @@ static void sample_tick(struct k_timer *t)
         return;
     }
     g_drdy++;
-    halter_status_t s = halter_acq_on_sample(&g_acq, (uint32_t)(raw + (int32_t)(ADCMAX / 2u)), g_drdy);
+    halter_status_t s = halter_acq_on_sample(&g_acq, (uint32_t)(raw + (int32_t)(g_profile.afe.adcmax / 2u)), g_drdy);
     if (s == HALTER_OK) {
         g_session_frames++;
     } else {
@@ -418,7 +419,8 @@ uint16_t halter_app_command(uint16_t opcode, const uint8_t *p, uint16_t plen, ui
                 g_rec.session_id = g_lc.session_id;
                 g_rec.start_epoch = now_s();
                 g_rec.first_page = 0xFFFFFFFFu;
-                g_rec.lead_mode = 1;
+                g_rec.lead_mode = g_profile.in.lead_mode;
+                g_rec.period_us = (uint16_t)g_profile.period_us;
                 save_rec_locked();
                 k_mutex_unlock(&g_storage_lock);
             }
@@ -501,12 +503,44 @@ static void export_verified(void *c, uint32_t session, const uint8_t sha[32])
     }
 }
 
+uint16_t halter_app_period_us(void)
+{
+    return (uint16_t)g_profile.period_us;
+}
+
 halter_export_server_t *halter_app_export_server(void)
 {
     return g_ready && g_storage_ok ? &g_export : NULL;
 }
 
 /* ---- boot ---- */
+
+static bool compute_profile(void)
+{
+    halter_profile_in_t in = {.lead_mode = CONFIG_HALTER_LEAD_MODE,
+                              .rate_num = CONFIG_HALTER_SAMPLE_RATE_NUM,
+                              .rate_den = CONFIG_HALTER_SAMPLE_RATE_DEN,
+                              .page_size = g_nand.geometry.page_size,
+                              .pages_per_block = g_nand.geometry.pages_per_block,
+                              .ecg_blocks = g_storage_ok ? halter_storage_ecg_blocks_free(&g_st) : 0u,
+                              .stall_us = CONFIG_HALTER_STORAGE_STALL_US};
+    halter_status_t s = halter_profile_compute(&in, &g_profile);
+    if (s != HALTER_OK) {
+        LOG_ERR("recording profile rejected (%d): lead %u rate %u/%u stall %u us", s, in.lead_mode,
+                in.rate_num, in.rate_den, in.stall_us);
+        return false;
+    }
+    const halter_profile_t *p = &g_profile;
+    LOG_INF("profile: lead %u, %u ch, %u/%u SPS (period %u us, R2 %u R3 %u), %u B/s", in.lead_mode,
+            p->channels, in.rate_num, in.rate_den, p->period_us, p->afe.r2, p->afe.r3,
+            p->data_rate_bps);
+    LOG_INF("profile: %u frames/page = %u ms, staging %u frames (%u us stall, load %u permille)",
+            p->frames_per_page, p->page_duration_ms, p->staging_frames, in.stall_us,
+            p->write_load_permille);
+    LOG_INF("profile: power-cut loss <= %u samples (%u ms); free capacity %u s (%u h)",
+            p->power_cut_loss_frames, p->power_cut_loss_ms, p->capacity_s, p->capacity_s / 3600u);
+    return true;
+}
 
 int halter_app_start(void)
 {
@@ -523,6 +557,9 @@ int halter_app_start(void)
         LOG_INF("storage: %s, ECG cursor block %u page %u, %u ECG blocks free",
                 g_storage_ok ? "mounted" : "FAILED", g_st.ecg_block, g_st.ecg_index,
                 halter_storage_ecg_blocks_free(&g_st));
+    }
+    if (!compute_profile()) {
+        g_storage_ok = false; /* no recording or export with an invalid profile */
     }
     if (g_storage_ok) {
         (void)halter_lc_deserialize(&g_lc, g_st.app_state);
@@ -553,7 +590,9 @@ int halter_app_start(void)
     }
     LOG_INF("lifecycle: state %d hold 0x%02x session %u segment %u (time %s)", g_lc.state,
             g_lc.hold, g_lc.session_id, g_lc.segment, g_time_valid ? "valid" : "INVALID: use SET_TIME");
-    k_timer_start(&sample_timer, K_USEC(PERIOD_US), K_USEC(PERIOD_US));
+    if (g_profile.period_us != 0u) {
+        k_timer_start(&sample_timer, K_USEC(g_profile.period_us), K_USEC(g_profile.period_us));
+    }
     k_work_schedule(&lc_tick_work, K_SECONDS(1));
     static const halter_export_hooks_t hooks = {
         .ctx = NULL, .lock = export_lock, .unlock = export_unlock,

@@ -73,7 +73,7 @@ static halter_status_t complete(halter_acq_t *a)
     }
     halter_event_t carry[HALTER_ACQ_MAX_EVENTS];
     uint8_t ncarry = 0, keep = 0;
-    uint32_t missed = 0;
+    uint64_t missed = 0;
     for (uint8_t i = 0; i < p->hdr.event_count; i++) {
         if (p->events[i].time_ref >= p->frames) {
             carry[ncarry++] = p->events[i];
@@ -89,7 +89,7 @@ static halter_status_t complete(halter_acq_t *a)
     }
     p->hdr.event_count = keep;
     p->hdr.sample_count = (uint16_t)p->frames;
-    p->hdr.missed_count = (uint16_t)missed;
+    p->hdr.missed_count = missed > 0xFFFFu ? 0xFFFFu : (uint16_t)missed; /* events hold exact counts */
     a->pending = true;
     a->active ^= 1u;
     reset_page(active(a));
@@ -122,7 +122,8 @@ static halter_status_t ensure_room(halter_acq_t *a, uint32_t events)
 halter_status_t halter_acq_init(halter_acq_t *acq, const halter_acq_config_t *cfg)
 {
     if (acq == NULL || cfg == NULL || !halter_page_size_valid(cfg->page_size) ||
-        cfg->page_size > HALTER_ACQ_MAX_PAGE_SIZE || cfg->period_ns == 0u || cfg->adcmax == 0u) {
+        cfg->page_size > HALTER_ACQ_MAX_PAGE_SIZE || cfg->period_ns == 0u || cfg->adcmax == 0u || cfg->staging_frames == 0u ||
+        cfg->staging_frames >= halter_page_max_frames(cfg->page_size, HALTER_LEAD_ONE)) {
         return HALTER_ERR_ARG;
     }
     memset(acq, 0, sizeof(*acq));
@@ -156,8 +157,8 @@ halter_status_t halter_acq_on_sample(halter_acq_t *acq, uint32_t code, uint32_t 
     if (acq == NULL) {
         return HALTER_ERR_ARG;
     }
-    /* Staging limit: a page is waiting for storage and 8 frames are already buffered. */
-    if (acq->pending && active(acq)->frames >= HALTER_ACQ_STAGING_FRAMES) {
+    /* Staging limit: a page is waiting for storage and staging_frames are already buffered. */
+    if (acq->pending && active(acq)->frames >= acq->cfg.staging_frames) {
         return HALTER_ERR_FULL;
     }
     uint32_t missed = drdy_count - acq->last_drdy - 1u; /* wraps correctly */
@@ -170,7 +171,7 @@ halter_status_t halter_acq_on_sample(halter_acq_t *acq, uint32_t code, uint32_t 
     if (s != HALTER_OK) {
         return s;
     }
-    if (acq->pending && active(acq)->frames >= HALTER_ACQ_STAGING_FRAMES) {
+    if (acq->pending && active(acq)->frames >= acq->cfg.staging_frames) {
         return HALTER_ERR_FULL; /* completing made a page pending with frames staged */
     }
     if (!in_range) {

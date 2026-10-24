@@ -47,7 +47,7 @@ static void write_pending(void)
  * continues the session timeline), skipping reads at `skip_at` (gap of 5). */
 static void record(uint32_t session, uint32_t first, uint32_t n, uint32_t skip_at)
 {
-    halter_acq_config_t c = {.page_size = 4096, .session_id = session, .period_ns = PERIOD_NS,
+    halter_acq_config_t c = {.page_size = 4096, .staging_frames = HALTER_ACQ_STAGING_FRAMES, .session_id = session, .period_ns = PERIOD_NS,
                              .adcmax = ADCMAX,
                              .start_epoch_ms = START_MS + session * 1000000u +
                                                (uint64_t)first * PERIOD_NS / 1000000u};

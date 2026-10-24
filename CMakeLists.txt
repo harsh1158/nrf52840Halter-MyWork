@@ -34,6 +34,7 @@ set(HALTER_CORE_SOURCES
     src/afe/ads1293.c
     src/acq/acquisition.c
     src/app/lifecycle.c
+    src/app/profile.c
     src/ble/ble_proto.c
     src/usb/usb_proto.c
     src/usb/archive.c
@@ -77,6 +78,7 @@ halter_host_test(test_sha256)
 halter_host_test(test_usb_proto)
 halter_host_test(test_archive)
 halter_host_test(test_export_server)
+halter_host_test(test_profile)
 
 # Independent check of the archive written by test_archive (Python parser, same SHA-256).
 find_package(Python3 COMPONENTS Interpreter)

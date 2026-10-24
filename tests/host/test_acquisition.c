@@ -22,7 +22,7 @@ static halter_acq_t g_acq;
 
 static void acq_setup(uint64_t start_ms)
 {
-    halter_acq_config_t c = {.page_size = 4096, .session_id = 7, .period_ns = PERIOD_NS,
+    halter_acq_config_t c = {.page_size = 4096, .staging_frames = HALTER_ACQ_STAGING_FRAMES, .session_id = 7, .period_ns = PERIOD_NS,
                              .adcmax = ADCMAX, .start_epoch_ms = start_ms};
     CHECK_EQ(halter_acq_init(&g_acq, &c), HALTER_OK);
 }
@@ -121,6 +121,36 @@ static void test_staging_limit(void)
     CHECK_EQ(halter_acq_on_sample(&g_acq, HALF, d + 1u), HALTER_ERR_FULL);
     halter_acq_page_done(&g_acq);
     CHECK_EQ(halter_acq_on_sample(&g_acq, HALF, d + 1u), HALTER_OK);
+}
+
+static void test_staging_from_profile(void)
+{
+    halter_acq_config_t c = {.page_size = 4096, .staging_frames = 3, .session_id = 7,
+                             .period_ns = PERIOD_NS, .adcmax = ADCMAX, .start_epoch_ms = START_MS};
+    CHECK_EQ(halter_acq_init(&g_acq, &c), HALTER_OK);
+    uint32_t d = feed(0, 1352 + 3);
+    CHECK_EQ(halter_acq_on_sample(&g_acq, HALF, d + 1u), HALTER_ERR_FULL);
+    c.staging_frames = 0;
+    CHECK_EQ(halter_acq_init(&g_acq, &c), HALTER_ERR_ARG);
+    c.staging_frames = 1352; /* a whole page: storage could never keep up */
+    CHECK_EQ(halter_acq_init(&g_acq, &c), HALTER_ERR_ARG);
+}
+
+static void test_missed_count_saturates(void)
+{
+    /* A gap larger than u16: page missed_count saturates, the event keeps the exact count. */
+    acq_setup(START_MS);
+    uint32_t d = feed(0, 1);
+    d += 70000u;
+    d = feed(d, 1);
+    CHECK_EQ(halter_acq_flush(&g_acq), HALTER_OK);
+    halter_acq_page_t *p = halter_acq_pending_page(&g_acq);
+    CHECK(p != NULL);
+    CHECK_EQ(p->hdr.missed_count, 0xFFFFu);
+    CHECK_EQ(p->hdr.event_count, 1);
+    CHECK_EQ(p->events[0].code, HALTER_EVENT_ACQUISITION_GAP);
+    CHECK_EQ(p->events[0].data, 70000u);
+    CHECK_EQ(g_acq.total_missed, 70000u);
 }
 
 static void test_event_placement(void)
@@ -312,6 +342,8 @@ int main(void)
     RUN(test_gap_before_first_frame);
     RUN(test_out_of_range_not_stored);
     RUN(test_staging_limit);
+    RUN(test_staging_from_profile);
+    RUN(test_missed_count_saturates);
     RUN(test_event_placement);
     RUN(test_flush_and_invalid_rtc);
     RUN(test_end_to_end);

@@ -25,6 +25,7 @@
 LOG_MODULE_REGISTER(halter_ble, LOG_LEVEL_INF);
 
 uint8_t halter_app_recording_state(void);
+uint16_t halter_app_period_us(void);
 uint16_t halter_app_command(uint16_t opcode, const uint8_t *p, uint16_t plen, uint8_t *res,
                             uint16_t *res_len);
 
@@ -41,7 +42,6 @@ static const struct bt_uuid_128 uuid_caps = BT_UUID_INIT_128(HALTER_UUID(7));
 #define PERM_W BT_GATT_PERM_WRITE_ENCRYPT
 #define CCC_PERM (BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_ENCRYPT)
 
-#define PERIOD_US 3750u /* D-9 */
 #define LIVE_BUF 244u
 
 static struct bt_conn *g_conn;
@@ -339,7 +339,7 @@ int halter_ble_start(void)
 {
     halter_ble_caps_t caps = {.feature_flags = 0, .max_command_size = 512,
                               .minimum_live_att_mtu = HALTER_BLE_MIN_LIVE_MTU,
-                              .sample_period_us = PERIOD_US, .max_channel_count = 1,
+                              .sample_period_us = halter_app_period_us(), .max_channel_count = 1,
                               .supported_lead_modes_mask = 0x02, .sample_format = 1,
                               .max_batch_sample_frames = HALTER_BLE_MAX_BATCH};
     (void)halter_ble_encode_caps(&caps, g_caps);

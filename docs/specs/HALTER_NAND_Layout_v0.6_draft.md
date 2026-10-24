@@ -176,7 +176,19 @@ EVENT pages use the common header with: `mode` 0, `sample_count` 0, `missed_coun
 
 ## 8. Loss budget (replaces A207 numbers; to revalidate)
 
-Page buffer: up to 4,056 bytes. Staging while the page is being programmed must cover program plus read-back (about 10 ms measured target). At three channels (2,250 B/s) 32 ms is 8 frames (72 bytes). Proposed staging limit: 8 frames. Maximum unsaved data: one page + 8 frames.
+Page buffer: up to 4,056 bytes. All loss-budget numbers come from the recording profile (`include/halter/app/profile.h`, D-10), computed from lead mode, sample rate, page geometry and a storage stall budget:
+
+| Quantity | Equation | One lead, 266.67 SPS, 4096 B page, 30 ms stall | Three lead, same |
+|---|---|---|---|
+| frame bytes | 3 x channels | 3 | 9 |
+| data rate | frame bytes x SPS | 800 B/s | 2,400 B/s |
+| frames per page | floor((P - 40) / frame bytes) | 1,352 (5,070 ms) | 450 (1,687.5 ms) |
+| staging frames | ceil(stall / period) | 8 | 8 |
+| maximum unsaved data at power cut | frames per page + staging | 1,360 samples (5.1 s) | 458 frames (1.72 s) |
+| samples lost by a stall longer than staging | ceil(stall / period) - staging | V1 safe-stops instead | same |
+| capacity (4,080 ECG blocks, no events) | blocks x 64 x frames per page x period | 1,323,878 s (15.3 days) | 440,640 s (5.1 days) |
+
+Measured page write with read-back verify: max 17.1 ms (storage bench), inside the 30 ms default. Page `missed_count` (u16) saturates at 0xFFFF; the ACQUISITION_GAP events carry exact counts.
 
 ## 9. Effect on other documents
 
@@ -191,7 +203,7 @@ Clinical thresholds are OPEN and have no defaults here. Stored in internal flash
 | Key | Name | Type | Access | Range / note |
 |---|---|---|---|---|
 | 0x0001 | lead_mode | u8 | service write, stopped only | 1; 2 only after three-lead validation |
-| 0x0002 | sample_period_ns | u32 | read-only | 3,750,000 (D-9) |
+| 0x0002 | sample_period_ns | u32 | read-only (build-time profile, D-10) | 3,750,000 default (D-9) |
 | 0x0005 | afe_adcmax | u32 | read-only | 0xF30000 for R2 = 6, R3 = 16 (D-9) |
 | 0x0003 | channel_order | 3 x u8 | read-only | from AFE profile |
 | 0x0004 | afe_profile_id | u16 | read-only | |
@@ -268,4 +280,5 @@ Source mapping: 0x01 FIRMWARE, 0x02 AFE, 0x03 STORAGE, 0x04 POWER, 0x05 FIRMWARE
 | D-6 | Per-page header carries motion x/y/z (16-bit each), status bits incl. optional phone internet, battery %, flash good %. |
 | D-7 | Missed samples tracked by hardware DRDY count; per-page `missed_count` plus ACQUISITION_GAP events at exact frame index. No per-frame counter. |
 | D-8 | Internal flash checkpoint every 8th ECG block and on state changes; no internal flash erase while recording. |
+| D-10 | Recording profile: lead mode, sample rate and storage stall budget are inputs; frame size, page duration, staging, power-cut loss, missed-sample limits and capacity are computed (`profile.h`). Engineering build: set at build time (Kconfig `HALTER_LEAD_MODE`, `HALTER_SAMPLE_RATE_NUM/DEN`, `HALTER_STORAGE_STALL_US`); rate must be an exact ADS1293 rate with a whole-microsecond period. Each session record stores its period (bytes 30-31; 0 = 3,750 us). Runtime change over the service interface (keys 0x0001/0x0002, stopped only) is later work. Owner request 2026-10-24. |
 | D-9 | ECG rate 266.67 SPS (ADS1293 R2 = 6, R3 = 16 at 4.096 MHz crystal); sample period 3,750,000 ns is a session parameter. Frame timestamp = page epoch + (k + missed) x period. Stored RAW24 = ADS1293 code - ADCMAX/2 (lossless offset; ADCMAX recorded per session). Owner 2026-10-24. |

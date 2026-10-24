@@ -30,6 +30,7 @@ void halter_session_record_encode(const halter_session_record_t *r,
     halter_put_le32(out + 24, r->missed);
     out[28] = r->lead_mode;
     out[29] = r->export_state;
+    halter_put_le16(out + 30, r->period_us);
 }
 
 halter_status_t halter_session_record_decode(halter_session_record_t *r,
@@ -44,6 +45,10 @@ halter_status_t halter_session_record_decode(halter_session_record_t *r,
     r->missed = halter_get_le32(in + 24);
     r->lead_mode = in[28];
     r->export_state = in[29];
+    r->period_us = halter_get_le16(in + 30);
+    if (r->period_us == 0u) {
+        r->period_us = 3750u; /* written before the profile existed: D-9 */
+    }
     return r->session_id != 0u && r->export_state <= HALTER_EXPORT_VERIFIED ? HALTER_OK
                                                                             : HALTER_ERR_FORMAT;
 }
@@ -164,7 +169,7 @@ static halter_status_t begin_export(halter_export_server_t *s, const halter_usb_
 
     halter_archive_meta_t meta = {.device_uid = s->device_uid, .session_id = session,
                                   .export_utc = r.end_epoch, /* stable: resumable identity */
-                                  .channel_order = {1, 0xFF, 0xFF}, .sample_period_us = 3750};
+                                  .channel_order = {1, 0xFF, 0xFF}, .sample_period_us = r.period_us};
     memcpy(meta.archive_id, id, 16);
     halter_archive_source_t src;
     s->hooks.lock(s->hooks.ctx);

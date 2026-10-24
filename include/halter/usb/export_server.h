@@ -37,6 +37,7 @@ typedef struct {
     uint32_t frames, missed;
     uint8_t lead_mode;
     uint8_t export_state;
+    uint16_t period_us; /* recording profile; records without it decode as 3750 (D-9) */
 } halter_session_record_t;
 
 void halter_session_record_encode(const halter_session_record_t *r,

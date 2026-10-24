@@ -90,3 +90,7 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | USB export authentication | OQ-014, OQ-015 | - | - | NOT RUN (OPEN) |
 | ADS1293 output rate 266.67 SPS on hardware (DRDY count) | D-9; EMB-ECG-001 | firmware/src/afe_bench.c | hardware | PASS (800 per 3 s) |
 | ADS1293 real-input acquisition, lead-off detection, noise | EMB-ECG, EMB-LEAD | - | hardware | NOT RUN (no electrodes/signal source, HB-13) |
+| Recording profile equations (rate, frames/page, staging, power-cut loss, capacity) | D-10 | src/app/profile.c; tests/host/test_profile.c | host | PASS |
+| Acquisition staging from profile; page missed_count saturates (events exact) | D-10, D-7 | tests/host/test_acquisition.c | host | PASS |
+| Profile computed on target from fitted NAND geometry | D-10 | firmware/src/app.c | hardware | PASS (2026-10-24: 1,352 frames/page, staging 8, 1,294,026 s free) |
+| Recording at a non-default rate (e.g. 400 SPS) on hardware | D-10 | firmware (Kconfig) | hardware | NOT RUN (build only) |

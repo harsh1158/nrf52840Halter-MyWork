@@ -8,8 +8,11 @@
  *   exact) plus a SAMPLE_OUT_OF_RANGE event with the raw code.
  * - Page epoch = session start + (samples so far, including missed) x period (D-9).
  * - Staging (loss budget, NAND v0.6 s8): one completed page may wait for the
- *   storage writer; meanwhile at most HALTER_ACQ_STAGING_FRAMES further frames are
- *   buffered. One more returns HALTER_ERR_FULL: the caller must safe-stop.
+ *   storage writer; meanwhile at most cfg.staging_frames further frames are
+ *   buffered (from the recording profile, halter/app/profile.h). One more returns
+ *   HALTER_ERR_FULL: the caller must safe-stop.
+ * - Page missed_count is u16: it saturates at 0xFFFF; the ACQUISITION_GAP events
+ *   carry the exact counts.
  *
  * Single producer (the DRDY handler) and single consumer (the storage worker).
  * One lead (one channel) in V1.
@@ -25,7 +28,7 @@
 #ifndef HALTER_ACQ_MAX_PAGE_SIZE
 #define HALTER_ACQ_MAX_PAGE_SIZE 4096u
 #endif
-#define HALTER_ACQ_STAGING_FRAMES 8u
+#define HALTER_ACQ_STAGING_FRAMES 8u /* default profile: 30 ms stall budget at 266.67 SPS */
 #define HALTER_ACQ_MAX_EVENTS 32u /* per page; keeps sample space predictable */
 #define HALTER_EVENT_SAMPLE_OUT_OF_RANGE 0x0206u
 
@@ -34,6 +37,7 @@ typedef struct {
     uint32_t session_id;
     uint32_t period_ns;      /* D-9: 3,750,000 */
     uint32_t adcmax;         /* ADS1293 full-scale code for the rate in use */
+    uint32_t staging_frames; /* 1 .. frames per page - 1 (profile staging_frames) */
     uint64_t start_epoch_ms; /* wall time of sample 0 (0 if RTC invalid) */
 } halter_acq_config_t;
 
