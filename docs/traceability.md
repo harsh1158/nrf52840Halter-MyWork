@@ -48,3 +48,11 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Real power cut during continuous writing (unplug): no acknowledged page lost, in-flight page only | WBS 4.2; A126 | firmware/src/storage_bench.c | hardware | PASS (2026-10-23) |
 | Power cut inside the ~0.7 ms NAND program window (torn page on hardware) | WBS 4.2; A126 | needs switched-supply fixture | hardware | NOT RUN (covered in simulation, WBS 2.3) |
 | ADS1293 REVID and default registers on hardware | WBS 5.1 step 1 | firmware/src/afe_probe.c | hardware | FAIL 2026-10-24: REVID 0x00 (dry MOSI joint, HB-12); re-run after rework |
+| ADS1293 rate selection: exact rates only; 250 SPS refused; 266.67 SPS -> R2 6 / R3 16 / 3.75 ms / ADCMAX 0xF30000 | A-1, D-9; SNAS602C eq. 5, Table 8 | tests/host/test_ads1293.c | host | PASS (2026-10-24) |
+| ADS1293 one-lead configuration written and read back before start; bad routing/rates rejected; registers locked while converting | WBS 5.1; SNAS602C 8.6 | tests/host/test_ads1293.c | sim | PASS |
+| No-response device (REVID 0x00, like the open-joint bench board) detected; never started | WBS 5.1 | tests/host/test_ads1293.c | sim | PASS |
+| DRDY masked for 6 periods after start; output rate exact over 30 s (8,800 samples) | SNAS602C MASK_DRDYB note | tests/host/test_ads1293.c | sim | PASS |
+| Sample read matches generated code; code -> RAW24 lossless offset; codes above ADCMAX rejected, never clipped | D-9; CLAUDE.md integrity | tests/host/test_ads1293.c | sim | PASS |
+| Late reads: DRDY count continues, overruns counted, latest sample returned (no fabrication) | D-7 | tests/host/test_ads1293.c | sim | PASS |
+| Error registers: lead-off per input, out-of-range, latch/clear semantics | SNAS602C 8.3.27-28 | tests/host/test_ads1293.c | sim | PASS |
+| ADS1293 driver on real device; DATA_CH1_ECG byte order | WBS 5.1 | firmware | hardware | NOT RUN (HB-12 dry joint) |

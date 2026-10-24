@@ -30,14 +30,15 @@ set(HALTER_CORE_SOURCES
     src/flash/page.c
     src/flash/onfi.c
     src/storage/storage.c
+    src/afe/ads1293.c
 )
 add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
 target_include_directories(halter_core PUBLIC include)
 target_compile_options(halter_core PRIVATE ${HALTER_WARNINGS})
 
 # Host-only simulation models; never part of firmware.
-add_library(halter_sim STATIC src/sim/nand_sim.c src/sim/kv_sim.c)
-target_link_libraries(halter_sim PUBLIC halter_core)
+add_library(halter_sim STATIC src/sim/nand_sim.c src/sim/kv_sim.c src/sim/ads1293_sim.c)
+target_link_libraries(halter_sim PUBLIC halter_core m)
 target_compile_options(halter_sim PRIVATE ${HALTER_WARNINGS})
 
 enable_testing()
@@ -59,6 +60,7 @@ halter_host_test(test_nand_sim)
 halter_host_test(test_storage)
 halter_host_test(test_power_fail)
 halter_host_test(test_onfi)
+halter_host_test(test_ads1293)
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
