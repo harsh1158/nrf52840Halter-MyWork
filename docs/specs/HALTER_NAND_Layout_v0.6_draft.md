@@ -223,6 +223,8 @@ Source is given by the code's high byte. `data` meaning is per code.
 | 0x0202 | LEAD_RESTORED | INFO | lead bitmask |
 | 0x0203 | AFE_COMM_FAULT | ERROR | error code |
 | 0x0204 | ACQUISITION_GAP | WARNING | samples missed |
+| 0x0205 | ACQUISITION_OVERRUN | WARNING | count |
+| 0x0206 | SAMPLE_OUT_OF_RANGE | WARNING | raw ADS1293 code (sample not stored; counted in the accompanying ACQUISITION_GAP) |
 | 0x0301 | STORAGE_LOW | WARNING | percent left |
 | 0x0302 | RESERVE_WARNING | WARNING | blocks left |
 | 0x0303 | STORAGE_FULL_STOP | ERROR | 0 |

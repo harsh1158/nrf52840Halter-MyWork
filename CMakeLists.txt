@@ -31,6 +31,7 @@ set(HALTER_CORE_SOURCES
     src/flash/onfi.c
     src/storage/storage.c
     src/afe/ads1293.c
+    src/acq/acquisition.c
 )
 add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
 target_include_directories(halter_core PUBLIC include)
@@ -61,6 +62,7 @@ halter_host_test(test_storage)
 halter_host_test(test_power_fail)
 halter_host_test(test_onfi)
 halter_host_test(test_ads1293)
+halter_host_test(test_acquisition)
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")

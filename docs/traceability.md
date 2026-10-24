@@ -56,3 +56,9 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Late reads: DRDY count continues, overruns counted, latest sample returned (no fabrication) | D-7 | tests/host/test_ads1293.c | sim | PASS |
 | Error registers: lead-off per input, out-of-range, latch/clear semantics | SNAS602C 8.3.27-28 | tests/host/test_ads1293.c | sim | PASS |
 | ADS1293 driver on real device; DATA_CH1_ECG byte order | WBS 5.1 | firmware | hardware | NOT RUN (HB-12 dry joint) |
+| Acquisition: contiguous pages, epoch = start + position x period (D-9) | WBS 5.2; D-9 | tests/host/test_acquisition.c | host | PASS (2026-10-24) |
+| Acquisition: missed samples from DRDY count -> ACQUISITION_GAP at exact frame, missed_count, gap-before-frame-0 bit | D-7 | tests/host/test_acquisition.c | host | PASS |
+| Out-of-range code not stored or clipped: SAMPLE_OUT_OF_RANGE event + gap | CLAUDE.md integrity | tests/host/test_acquisition.c | host | PASS |
+| Staging limit: 1 page pending + 8 frames, then HALTER_ERR_FULL (safe stop) | A207 / NAND v0.6 s8 | tests/host/test_acquisition.c | host | PASS |
+| End to end: ADS1293 sim -> driver -> acquisition -> storage -> reset/recovery -> read back: 19,963 samples identical, 37 gaps explicit, positions recovered from timestamps, 0 NAND violations | WBS 5.2 | tests/host/test_acquisition.c | sim | PASS |
+| Acquisition timing on target (DRDY ISR latency, PPI counter, staging under real storage timing) | WBS 5.2 | firmware | hardware | NOT RUN (HB-12) |
