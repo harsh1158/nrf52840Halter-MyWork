@@ -62,3 +62,11 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Staging limit: 1 page pending + 8 frames, then HALTER_ERR_FULL (safe stop) | A207 / NAND v0.6 s8 | tests/host/test_acquisition.c | host | PASS |
 | End to end: ADS1293 sim -> driver -> acquisition -> storage -> reset/recovery -> read back: 19,963 samples identical, 37 gaps explicit, positions recovered from timestamps, 0 NAND violations | WBS 5.2 | tests/host/test_acquisition.c | sim | PASS |
 | Acquisition timing on target (DRDY ISR latency, PPI counter, staging under real storage timing) | WBS 5.2 | firmware | hardware | NOT RUN (HB-12) |
+| Start gates: prescription verified, start-by (no grace), RTC, device checks; duration from accepted start | Product Req s4; EMB-REC-001..004 | tests/host/test_lifecycle.c | host | PASS (2026-10-24) |
+| Pause closes segment; resume opens new segment same session; stop final; no restart on power return | EMB-REC-010..012 | tests/host/test_lifecycle.c | host | PASS |
+| Expiry finalizes (recording, paused, while off) | EMB-REC-005, EMB-TIME-006 | tests/host/test_lifecycle.c | host | PASS |
+| RTC invalid: immediate stop; authorized restore + explicit resume; expiry not extended | EMB-REC-006/007, EMB-TIME-007 | tests/host/test_lifecycle.c | host | PASS |
+| Storage full, battery, critical fault holds; cause-dependent automatic resume (A108/A114/A159/A213) | A101-A118 | tests/host/test_lifecycle.c | host | PASS |
+| Reset auto-resume only when recovery, RTC, expiry and checks pass; manual pause survives reset | EMB-BOOT-005 | tests/host/test_lifecycle.c | host | PASS |
+| BLE disconnect/reconnect never change recording state | EMB-REC-008/009 | tests/host/test_lifecycle.c | host | PASS |
+| Authorization permission enforcement (production claims) | OQ-015 | security design | - | NOT RUN (OPEN) |

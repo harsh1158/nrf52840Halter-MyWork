@@ -17,6 +17,7 @@ target_sources(app PRIVATE
     ${HALTER_ROOT}/src/storage/storage.c
     ${HALTER_ROOT}/src/afe/ads1293.c
     ${HALTER_ROOT}/src/acq/acquisition.c
+    ${HALTER_ROOT}/src/app/lifecycle.c
     src/main.c
 )
 target_include_directories(app PRIVATE src)
