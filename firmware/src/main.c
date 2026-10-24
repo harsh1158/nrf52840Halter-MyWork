@@ -96,6 +96,10 @@ int main(void)
     extern int halter_afe_probe(void);
     (void)halter_afe_probe();
 #endif
+#ifdef CONFIG_HALTER_BLE
+    extern int halter_ble_start(void);
+    (void)halter_ble_start();
+#endif
 #ifdef CONFIG_HALTER_NAND_BENCH
     extern int halter_nand_bench(void);
     (void)halter_nand_bench();

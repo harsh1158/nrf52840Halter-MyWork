@@ -18,11 +18,13 @@ target_sources(app PRIVATE
     ${HALTER_ROOT}/src/afe/ads1293.c
     ${HALTER_ROOT}/src/acq/acquisition.c
     ${HALTER_ROOT}/src/app/lifecycle.c
+    ${HALTER_ROOT}/src/ble/ble_proto.c
     src/main.c
 )
 target_include_directories(app PRIVATE src)
 target_sources(app PRIVATE src/drivers/spi_nand.c)
 target_sources_ifdef(CONFIG_HALTER_NAND_PROBE app PRIVATE src/nand_probe.c)
+target_sources_ifdef(CONFIG_HALTER_BLE app PRIVATE src/ble_service.c)
 target_sources_ifdef(CONFIG_HALTER_AFE_PROBE app PRIVATE src/afe_probe.c)
 target_sources_ifdef(CONFIG_HALTER_NAND_BENCH app PRIVATE src/nand_bench.c)
 target_sources_ifdef(CONFIG_NVS app PRIVATE src/kv_nvs.c)
