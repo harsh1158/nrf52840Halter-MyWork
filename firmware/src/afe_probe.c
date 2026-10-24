@@ -35,6 +35,63 @@ static int read_reg(uint8_t addr, uint8_t *val)
     return rc;
 }
 
+/* Raw 2-byte read with a given SPI configuration: both received bytes. */
+static int raw_read(uint8_t addr, uint32_t freq, uint16_t mode_bits, uint8_t rx[2])
+{
+    struct spi_dt_spec spec = afe;
+    spec.config.frequency = freq;
+    spec.config.operation = SPI_WORD_SET(8) | SPI_TRANSFER_MSB | mode_bits;
+    uint8_t tx[2] = {(uint8_t)(READ_BIT | addr), 0x00};
+    const struct spi_buf tb = {.buf = tx, .len = 2};
+    const struct spi_buf rb = {.buf = rx, .len = 2};
+    const struct spi_buf_set ts = {.buffers = &tb, .count = 1};
+    const struct spi_buf_set rs = {.buffers = &rb, .count = 1};
+    return spi_transceive_dt(&spec, &ts, &rs);
+}
+
+/* Read-only diagnostics when REVID fails. No register is written. */
+static void diagnostics(void)
+{
+    /* 1. DRDYB driven by a powered, out-of-reset chip? It should not follow the pull. */
+    (void)gpio_pin_configure_dt(&drdy, GPIO_INPUT | GPIO_PULL_UP);
+    k_msleep(2);
+    int up = gpio_pin_get_raw(drdy.port, drdy.pin);
+    (void)gpio_pin_configure_dt(&drdy, GPIO_INPUT | GPIO_PULL_DOWN);
+    k_msleep(2);
+    int down = gpio_pin_get_raw(drdy.port, drdy.pin);
+    (void)gpio_pin_configure_dt(&drdy, GPIO_INPUT);
+    LOG_INF("diag DRDYB P1.11: with pull-up %d, with pull-down %d -> %s", up, down,
+            (up == 1 && down == 1) ? "driven high (chip powered, idle)"
+            : (up == 0 && down == 0) ? "driven low (or shorted to GND)"
+                                     : "follows the pull (not driven: chip unpowered, in reset, or pin open)");
+
+    /* 2./3. REVID and default registers at two clocks and two SPI modes, raw bytes. */
+    static const uint32_t freqs[] = {125000, 1000000};
+    static const uint16_t modes[] = {0, SPI_MODE_CPOL | SPI_MODE_CPHA};
+    for (size_t f = 0; f < ARRAY_SIZE(freqs); f++) {
+        for (size_t m = 0; m < ARRAY_SIZE(modes); m++) {
+            uint8_t r1[2] = {0}, r2[2] = {0}, r3[2] = {0};
+            (void)raw_read(REG_REVID, freqs[f], modes[m], r1);
+            (void)raw_read(0x00, freqs[f], modes[m], r2);      /* CONFIG, default 0x02 */
+            (void)raw_read(0x1F, freqs[f], modes[m], r3);      /* DIGO_STRENGTH, default 0x03 */
+            LOG_INF("diag %u Hz mode %u: REVID [%02x %02x] CONFIG [%02x %02x] DIGO [%02x %02x]",
+                    freqs[f], m == 0 ? 0u : 3u, r1[0], r1[1], r2[0], r2[1], r3[0], r3[1]);
+            k_msleep(2);
+        }
+    }
+
+    /* 4. Fresh reset pulse and a longer wait (crystal start-up is up to 15 ms). */
+    (void)gpio_pin_set_dt(&rst, 1);
+    k_msleep(5);
+    (void)gpio_pin_set_dt(&rst, 0);
+    k_msleep(50);
+    uint8_t r[2] = {0};
+    (void)raw_read(REG_REVID, 125000, 0, r);
+    LOG_INF("diag after 5 ms reset + 50 ms wait: REVID [%02x %02x]", r[0], r[1]);
+    LOG_INF("diag hint: second byte is the register value; all 00 = MISO stuck low or chip not "
+            "driving SDO; all ff = MISO floating high; other values = wiring/mode issue");
+}
+
 /* Power-on defaults from the register map (R/W registers with a documented value). */
 static const struct {
     uint8_t addr;
@@ -64,7 +121,8 @@ int halter_afe_probe(void)
     int rc = read_reg(REG_REVID, &rev);
     LOG_INF("REVID: 0x%02x (expect 0x%02x), rc %d", rev, EXPECT_REVID, rc);
     if (rc != 0 || rev == 0x00u || rev == 0xFFu) {
-        LOG_ERR("no response from ADS1293: check wiring, CSB, power");
+        LOG_ERR("no response from ADS1293: running read-only diagnostics");
+        diagnostics();
         return -ENODEV;
     }
     if (rev != EXPECT_REVID) {
