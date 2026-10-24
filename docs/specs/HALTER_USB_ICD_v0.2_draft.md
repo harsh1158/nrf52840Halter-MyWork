@@ -182,7 +182,7 @@ Archive trailer (16)
 | 13 | 1 | channel_count |
 | 14 | 3 | channel_order |
 | 17 | 1 | encoding (1 RAW24) |
-| 18 | 2 | sample_rate_hz (250) |
+| 18 | 2 | sample_period_us (3750; D-9) |
 | 20 | 4 | page_count (valid pages exported) |
 | 24 | 4 | sample_frames |
 | 28 | 4 | missed_samples |

@@ -80,3 +80,7 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Commands before state restore are refused (ERR_BUSY), never act on defaults | integrity | firmware/src/app.c | hardware | PASS (fixed race; verified by start-after-boot) |
 | Repeated pairing in one boot (no bond storage) | BLE ICD s3 | tools/ble_live_test.py x3 | hardware | PASS |
 | NVS garbage collection during recording (internal flash erase stall, D-8) | D-8 | - | hardware | NOT RUN (not yet prevented in firmware) |
+| SHA-256 (FIPS 180-4 vectors, chunked input) | USB ICD s5 | tests/host/test_sha256.c | host | PASS (2026-10-24) |
+| USB frame codec: golden frames; parser handles any chunking, two frames, garbage, header/payload CRC, oversize, version, reserved | USB ICD s3, s9 | tests/host/test_usb_proto.c | host | PASS |
+| Export archive: session pages only, invalid page as GAP, missed samples counted, chunked read = prepared SHA-256, resume (backward) read identical, every sample equals generated value by timestamp-derived index | USB ICD v0.2 s4, s5 | tests/host/test_archive.c | sim | PASS |
+| Archive independently verified by Python parser with the same SHA-256 | USB ICD v0.2 s4 | tools/halter_archive.py (ctest archive_python_verify) | host | PASS |

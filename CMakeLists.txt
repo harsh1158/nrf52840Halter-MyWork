@@ -36,6 +36,8 @@ set(HALTER_CORE_SOURCES
     src/app/lifecycle.c
     src/ble/ble_proto.c
     src/usb/usb_proto.c
+    src/usb/archive.c
+    src/usb/session_source.c
 )
 add_library(halter_core STATIC ${HALTER_CORE_SOURCES})
 target_include_directories(halter_core PUBLIC include)
@@ -54,7 +56,8 @@ function(halter_host_test name)
     target_include_directories(${name} PRIVATE tests/host)
     target_compile_options(${name} PRIVATE ${HALTER_WARNINGS})
     target_compile_definitions(${name} PRIVATE
-        HALTER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/host/golden")
+        HALTER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/host/golden"
+        HALTER_TEST_OUT_DIR="${CMAKE_CURRENT_BINARY_DIR}")
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
@@ -71,6 +74,15 @@ halter_host_test(test_lifecycle)
 halter_host_test(test_ble_proto)
 halter_host_test(test_sha256)
 halter_host_test(test_usb_proto)
+halter_host_test(test_archive)
+
+# Independent check of the archive written by test_archive (Python parser, same SHA-256).
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_test(NAME archive_python_verify
+        COMMAND sh -c "${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/halter_archive.py ${CMAKE_CURRENT_BINARY_DIR}/archive_session7.bin --expect-sha $(cat ${CMAKE_CURRENT_BINARY_DIR}/archive_session7.sha)")
+    set_tests_properties(archive_python_verify PROPERTIES DEPENDS test_archive)
+endif()
 
 if(HALTER_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
