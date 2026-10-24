@@ -23,8 +23,14 @@ config HALTER_BLE
 	select BT
 	select BT_PERIPHERAL
 	select BT_SMP
+	select SPI
+	select FLASH
+	select FLASH_MAP
+	select FLASH_PAGE_LAYOUT
+	select NVS
 	help
-	  HALTER service per BLE ICD v0.3 draft. Live stream carries an
+	  HALTER service per BLE ICD v0.3 draft, with the integrated
+	  recording flow (app.c). Live stream carries an
 	  engineering test signal until the ADS1293 is available.
 
 config HALTER_AFE_PROBE

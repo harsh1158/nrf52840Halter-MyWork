@@ -6,8 +6,9 @@
  * pairing/authorization design is OPEN). Commands handled: GET_CAPABILITIES,
  * GET_STATUS, SUBSCRIBE_LIVE, UNSUBSCRIBE_LIVE.
  *
- * Live data comes from an ENGINEERING TEST SIGNAL (1 mV, about 1 Hz sine at
- * 266.67 SPS), not from the ADS1293, until the AFE hardware is reworked (HB-12).
+ * Live samples are pushed by the app (halter_ble_live_push); in the engineering
+ * build they are a test signal, not ADS1293 data, until the AFE rework (HB-12).
+ * Recording/time commands are forwarded to the app (halter_app_command).
  * Frames that cannot be sent are dropped and the next frame carries the gap flag.
  */
 #include <zephyr/bluetooth/bluetooth.h>
@@ -22,6 +23,10 @@
 #include "halter/util/raw24.h"
 
 LOG_MODULE_REGISTER(halter_ble, LOG_LEVEL_INF);
+
+uint8_t halter_app_recording_state(void);
+uint16_t halter_app_command(uint16_t opcode, const uint8_t *p, uint16_t plen, uint8_t *res,
+                            uint16_t *res_len);
 
 #define HALTER_UUID(n) BT_UUID_128_ENCODE(0x6f3a0000 + (n), 0x8d7b, 0x4c21, 0xa5e2, 0x3b7f00000000)
 static const struct bt_uuid_128 uuid_svc = BT_UUID_INIT_128(HALTER_UUID(1));
@@ -55,22 +60,6 @@ static uint32_t g_dropped;
 
 K_MSGQ_DEFINE(live_q, LIVE_BUF + 2u, 4, 4); /* [len lo, len hi, frame...] */
 
-/* ---- test signal ---- */
-
-static const int16_t k_sine64[64] = {
-    0,     1138,  2266,  3375,  4455,  5496,  6489,  7426,  8297,  9096,  9815,
-    10446, 10984, 11423, 11760, 11991, 12116, 12133, 12042, 11846, 11546, 11146,
-    10650, 10063, 9392,  8644,  7826,  6948,  6020,  5051,  4052,  3034,  2007,
-    984,   -26,   -1030, -2024, -3001, -3954, -4874, -5754, -6586, -7364, -8079,
-    -8726, -9298, -9790, -10197, -10514, -10739, -10869, -10903, -10841, -10684,
-    -10432, -10088, -9656, -9137, -8536, -7858, -7106, -6286, -5404, -4466};
-
-static int32_t test_signal_raw(uint64_t n)
-{
-    /* About 1 Hz: 64 table steps per 266.67 samples. */
-    return k_sine64[(uint32_t)((n * 64u * 3u) / 800u) % 64u];
-}
-
 /* ---- GATT ---- */
 
 static ssize_t read_caps(struct bt_conn *c, const struct bt_gatt_attr *a, void *buf, uint16_t len,
@@ -84,7 +73,7 @@ static void refresh_status(void)
     halter_ble_status_t s = {0};
     s.status_sequence = ++g_status_seq;
     s.device_state = 1;    /* READY */
-    s.recording_state = 0; /* IDLE: no recording in this build */
+    s.recording_state = halter_app_recording_state();
     s.lead_mode = 1;
     s.channel_count = 1;
     s.battery_percent = 255;
@@ -221,9 +210,13 @@ static ssize_t write_cmd(struct bt_conn *c, const struct bt_gatt_attr *a, const 
         g_streaming = false;
         send_result(&h, HALTER_RES_OK, NULL, 0);
         break;
-    default:
-        send_result(&h, HALTER_RES_ERR_UNKNOWN_OPCODE, NULL, 0);
+    default: {
+        uint8_t res[64];
+        uint16_t rlen = 0;
+        uint16_t rc = halter_app_command(h.opcode, p, h.payload_length, res, &rlen);
+        send_result(&h, rc, res, rlen);
         break;
+    }
     }
     return len;
 }
@@ -234,10 +227,10 @@ static uint8_t g_batch[HALTER_BLE_MAX_BATCH * 3u];
 static uint8_t g_batch_n;
 static uint64_t g_batch_first;
 
-static void sample_tick(struct k_timer *t)
+/* Called from the sample tick (ISR context) for every sample. */
+void halter_ble_live_push(uint64_t n, int32_t raw)
 {
-    ARG_UNUSED(t);
-    uint64_t n = g_sample_index++;
+    g_sample_index = n + 1u;
     if (!g_streaming || g_conn == NULL) {
         g_batch_n = 0;
         return;
@@ -245,7 +238,7 @@ static void sample_tick(struct k_timer *t)
     if (g_batch_n == 0u) {
         g_batch_first = n;
     }
-    (void)halter_raw24_encode(test_signal_raw(n), &g_batch[3u * g_batch_n]);
+    (void)halter_raw24_encode(raw, &g_batch[3u * g_batch_n]);
     if (++g_batch_n < g_frames_per_packet) {
         return;
     }
@@ -269,7 +262,6 @@ static void sample_tick(struct k_timer *t)
     }
 }
 
-K_TIMER_DEFINE(sample_timer, sample_tick, NULL);
 
 static void live_sender(void *a, void *b, void *c)
 {
@@ -356,9 +348,8 @@ int halter_ble_start(void)
         LOG_ERR("bt_enable: %d", err);
         return err;
     }
-    k_timer_start(&sample_timer, K_USEC(PERIOD_US), K_USEC(PERIOD_US));
     k_work_submit(&adv_work);
-    LOG_INF("BLE advertising as \"%s\" (engineering test signal on live stream)",
+    LOG_INF("BLE advertising as \"%s\"",
             CONFIG_BT_DEVICE_NAME);
     return 0;
 }

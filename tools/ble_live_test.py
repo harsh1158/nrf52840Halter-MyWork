@@ -22,6 +22,25 @@ import time
 from bleak import BleakClient, BleakScanner
 
 
+async def forget(address):
+    """HALTER does not store bonds yet (engineering build): drop the PC's old bond so
+    reconnecting does not fail with a missing-key authentication error. Uses BlueZ
+    D-Bus directly (a bluetoothctl subprocess would replace the pairing agent)."""
+    from dbus_fast import BusType
+    from dbus_fast.aio import MessageBus
+
+    bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+    try:
+        path = "/org/bluez/hci0/dev_" + address.replace(":", "_")
+        intro = await bus.introspect("org.bluez", "/org/bluez/hci0")
+        adapter = bus.get_proxy_object("org.bluez", "/org/bluez/hci0", intro)
+        await adapter.get_interface("org.bluez.Adapter1").call_remove_device(path)
+    except Exception:
+        pass  # not known to BlueZ: nothing to forget
+    finally:
+        bus.disconnect()
+
+
 def uuid(n):
     return f"6f3a{n:04x}-8d7b-4c21-a5e2-3b7f00000000"
 
@@ -57,6 +76,9 @@ async def main(seconds):
     check = Check()
     print("scanning for HALTER ...")
     dev = await BleakScanner.find_device_by_name("HALTER", timeout=15)
+    if dev is not None:
+        await forget(dev.address)
+        dev = await BleakScanner.find_device_by_name("HALTER", timeout=15)
     if dev is None:
         print("FAIL: HALTER not found")
         return 1

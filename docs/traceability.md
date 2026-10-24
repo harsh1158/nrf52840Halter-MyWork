@@ -75,3 +75,8 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Live stream gap flag on dropped notifications | ICD s6.1 | firmware/src/ble_service.c | hardware | NOT RUN (no drops occurred; needs congestion test) |
 | BLE with Android phone, throughput/power, reconnect behaviour | WBS 7.1; OQ-013 | - | hardware | NOT RUN |
 | Production pairing/authorization (roles, claims) | OQ-015 | - | - | NOT RUN (OPEN) |
+| Integrated recording control over BLE: start gates, pause/resume segments, stop final, no storage while paused | Product Req s4; EMB-REC-001..013 | tools/ble_record_test.py flow | hardware | PASS (2026-10-24) |
+| Reset during recording: no automatic resume without valid time; authorized restore + explicit resume continues same session as new segment | EMB-BOOT-005, EMB-REC-007 | tools/ble_record_test.py start/after | hardware | PASS (2026-10-24) |
+| Commands before state restore are refused (ERR_BUSY), never act on defaults | integrity | firmware/src/app.c | hardware | PASS (fixed race; verified by start-after-boot) |
+| Repeated pairing in one boot (no bond storage) | BLE ICD s3 | tools/ble_live_test.py x3 | hardware | PASS |
+| NVS garbage collection during recording (internal flash erase stall, D-8) | D-8 | - | hardware | NOT RUN (not yet prevented in firmware) |

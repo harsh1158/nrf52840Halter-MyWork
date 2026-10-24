@@ -81,7 +81,11 @@ K_THREAD_DEFINE(bootloader_request, 1024, bootloader_request_thread, NULL, NULL,
 
 int main(void)
 {
+    /* Reset cause (nRF52840 POWER.RESETREAS), then clear it for the next boot. */
+    uint32_t resetreas = nrf_power_resetreas_get(NRF_POWER);
+    nrf_power_resetreas_clear(NRF_POWER, resetreas);
     wait_for_console();
+    LOG_INF("reset cause RESETREAS=0x%08x", resetreas);
     uint32_t v = halter_version();
     LOG_INF("HALTER fw %u.%u.%u (engineering build, no clinical use)", (unsigned)(v >> 16),
             (unsigned)((v >> 8) & 0xFFu), (unsigned)(v & 0xFFu));
@@ -98,6 +102,9 @@ int main(void)
 #endif
 #ifdef CONFIG_HALTER_BLE
     extern int halter_ble_start(void);
+    extern int halter_app_start(void);
+    /* App first: storage mounted and lifecycle restored before BLE advertises. */
+    (void)halter_app_start();
     (void)halter_ble_start();
 #endif
 #ifdef CONFIG_HALTER_NAND_BENCH
