@@ -14,7 +14,7 @@ Date: 2026-10-21. Order follows the planned interface-by-interface bring-up: NAN
 | HB-7 | ~~ADS1293 wiring unknown~~ Pins owner-stated 2026-10-24 (see hardware_evidence.md) | - | - | Closed |
 | HB-12 | ADS1293 does not respond (REVID reads 0x00, 2026-10-24). Owner: one MOSI joint is dry-soldered; waiting for hardware team rework | WBS 5.1 hardware steps | Rework the joint, re-run read-only AFE probe | Hardware team |
 | HB-13 | No ECG signal source or simulator on the bench; no electrodes | WBS 5.1 signal tests, 5.2 hardware timing | Signal source/simulator; electrode use is a separate decision | Project owner |
-| HB-8 | Native USB routing: enumeration verified 2026-10-23. Custom vendor interface, throughput and host binding still untested (OQ-008) | 7.2 | WBS 7.2 bench tests | Bench |
+| HB-8 | ~~Native USB routing~~ Custom vendor interface export verified on Linux 2026-10-24. Open: throughput measurement, Windows (WinUSB/MS OS descriptors) and macOS binding, product VID/PID | 7.2 remainder | Bench | Bench |
 | HB-9 | Development uses USB power (owner, 2026-10-22). Battery type for product (coin cell vs Li-Po, OQ-009) still open | Power/battery tests, 9.1 | Decision on battery; not needed for NAND bring-up | Project owner |
 | HB-10 | ~~dialout group~~ Owner ran `usermod`, 2026-10-22 (active after re-login) | - | - | Closed |
 

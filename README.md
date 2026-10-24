@@ -58,6 +58,14 @@ tools/flash_fw.sh build/fw-bench/zephyr/zephyr.uf2
 
 BLE bench test (PC Bluetooth, see tool header for pairing): `build/venv/bin/python tools/ble_live_test.py 30`
 
+USB export (Linux; once: install `tools/udev/70-halter.rules`, see file header):
+
+```
+build/venv/bin/python tools/usb_export.py list
+build/venv/bin/python tools/usb_export.py export SESSION out.bin     # resumable
+python3 tools/halter_archive.py out.bin --csv out.csv                  # verify and convert
+```
+
 Console: USB CDC ACM, `/dev/ttyACM0`, any baud except 1200 (1200 enters the bootloader in engineering builds).
 
 ## Status
