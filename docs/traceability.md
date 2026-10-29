@@ -93,4 +93,8 @@ Maps requirement IDs to tests. Statuses: `PASS`, `FAIL`, `NOT RUN`. Populated as
 | Recording profile equations (rate, frames/page, staging, power-cut loss, capacity) | D-10 | src/app/profile.c; tests/host/test_profile.c | host | PASS |
 | Acquisition staging from profile; page missed_count saturates (events exact) | D-10, D-7 | tests/host/test_acquisition.c | host | PASS |
 | Profile computed on target from fitted NAND geometry | D-10 | firmware/src/app.c | hardware | PASS (2026-10-24: 1,352 frames/page, staging 8, 1,294,026 s free) |
-| Recording at a non-default rate (e.g. 400 SPS) on hardware | D-10 | firmware (Kconfig) | hardware | NOT RUN (build only) |
+
+| GET/SET_CONFIGURATION codec, validation, all-or-nothing, version check, stopped-only | D-10; BLE ICD 4.4/4.5 | src/app/config.c; tests/host/test_config.c | host | PASS |
+| USB 0x10/0x11 mapping incl. persist failure leaves config unchanged | USB ICD v0.2 | tests/host/test_export_server.c | host | PASS |
+| USB GET_CONFIGURATION on hardware | USB ICD v0.2 | tools/usb_export.py config | hardware | PASS (2026-10-29: defaults, version 0) |
+| BLE SET period 400 SPS, record, SET refused while recording, sample count | D-10 | tools/ble_record_test.py rate | hardware | NOT RUN (needs pairing confirmation at the PC) |

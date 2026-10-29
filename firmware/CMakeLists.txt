@@ -19,6 +19,7 @@ target_sources(app PRIVATE
     ${HALTER_ROOT}/src/acq/acquisition.c
     ${HALTER_ROOT}/src/app/lifecycle.c
     ${HALTER_ROOT}/src/app/profile.c
+    ${HALTER_ROOT}/src/app/config.c
     ${HALTER_ROOT}/src/ble/ble_proto.c
     ${HALTER_ROOT}/src/util/sha256.c
     ${HALTER_ROOT}/src/usb/usb_proto.c

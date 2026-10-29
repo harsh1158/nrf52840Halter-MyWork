@@ -150,7 +150,7 @@ Result: `config_version u32`, `entry_count u16`, `reserved u16`, then entries `k
 
 ### 4.5 SET_CONFIGURATION
 
-`expected_config_version u32`, `entry_count u16`, `reserved u16`, entries as 4.4. All-or-nothing. Rejects with `ERR_INVALID_STATE` while recording, `ERR_INVALID_ARGUMENT` on unknown key, bad length, out-of-range or read-only key, and `ERR_BUSY` if `expected_config_version` does not match (concurrent change). On success the configuration record is written to NAND before the result is sent.
+`expected_config_version u32`, `entry_count u16`, `reserved u16`, entries as 4.4. All-or-nothing. Rejects with `ERR_INVALID_STATE` while recording, `ERR_INVALID_ARGUMENT` on unknown key, bad length, out-of-range or read-only key, and `ERR_BUSY` if `expected_config_version` does not match (concurrent change). On success the configuration record is written to internal flash (key 0x0004, NAND v0.6 s6) before the result is sent; if that write fails the result is `ERR_INTERNAL` and nothing changes. Implemented keys: 0x0001, 0x0002 (writable), 0x0005, 0x00F0 (read-only); other registry keys are rejected as unknown until they have behavior. `sample_period_ns` must be an exact ADS1293 rate with a whole-microsecond period (D-10). Capabilities `sample_period_us` follows the configuration.
 
 ### 4.6 GET_PRESCRIPTION_STATUS result (32)
 

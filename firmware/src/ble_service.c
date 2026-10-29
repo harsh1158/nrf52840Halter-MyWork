@@ -60,11 +60,25 @@ static uint32_t g_dropped;
 
 K_MSGQ_DEFINE(live_q, LIVE_BUF + 2u, 4, 4); /* [len lo, len hi, frame...] */
 
+/* Capabilities follow the current configuration (sample period can change while stopped). */
+static void encode_caps(void)
+{
+    halter_ble_caps_t caps = {.feature_flags = 0, .max_command_size = 512,
+                              .minimum_live_att_mtu = HALTER_BLE_MIN_LIVE_MTU,
+                              .sample_period_us = halter_app_period_us(), .max_channel_count = 1,
+                              .supported_lead_modes_mask = 0x02, .sample_format = 1,
+                              .max_batch_sample_frames = HALTER_BLE_MAX_BATCH};
+    (void)halter_ble_encode_caps(&caps, g_caps);
+}
+
 /* ---- GATT ---- */
 
 static ssize_t read_caps(struct bt_conn *c, const struct bt_gatt_attr *a, void *buf, uint16_t len,
                          uint16_t off)
 {
+    if (off == 0u) {
+        encode_caps();
+    }
     return bt_gatt_attr_read(c, a, buf, len, off, g_caps, sizeof(g_caps));
 }
 
@@ -171,6 +185,7 @@ static ssize_t write_cmd(struct bt_conn *c, const struct bt_gatt_attr *a, const 
     }
     switch (h.opcode) {
     case HALTER_OP_GET_CAPABILITIES:
+        encode_caps();
         send_result(&h, HALTER_RES_OK, g_caps, sizeof(g_caps));
         break;
     case HALTER_OP_GET_STATUS:
@@ -337,12 +352,7 @@ BT_CONN_CB_DEFINE(conn_cb) = {
 
 int halter_ble_start(void)
 {
-    halter_ble_caps_t caps = {.feature_flags = 0, .max_command_size = 512,
-                              .minimum_live_att_mtu = HALTER_BLE_MIN_LIVE_MTU,
-                              .sample_period_us = halter_app_period_us(), .max_channel_count = 1,
-                              .supported_lead_modes_mask = 0x02, .sample_format = 1,
-                              .max_batch_sample_frames = HALTER_BLE_MAX_BATCH};
-    (void)halter_ble_encode_caps(&caps, g_caps);
+    encode_caps();
     int err = bt_enable(NULL);
     if (err != 0) {
         LOG_ERR("bt_enable: %d", err);

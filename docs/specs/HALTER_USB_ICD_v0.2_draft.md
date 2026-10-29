@@ -38,7 +38,7 @@ Unchanged (v0.1 section 3). Maximum frame 4,150 bytes; control payload at most 1
 | 0x0D | AUTHORIZE_RECLAMATION | any | always `ERR_RECLAMATION_DISABLED` in V1 |
 | 0x0E | GET_EVENT_HISTORY | 3.9 (8) | 3.9 |
 | 0x10 | GET_CONFIGURATION (new) | as BLE 4.4 | as BLE 4.4 |
-| 0x11 | SET_CONFIGURATION (new) | as BLE 4.5 | as BLE 4.4; service-authorized, stopped only |
+| 0x11 | SET_CONFIGURATION (new) | as BLE 4.5 | as BLE 4.4; service-authorized, stopped only. Errors: `ERR_BAD_LENGTH`, `ERR_INVALID_ARGUMENT` (new, 0x0106), `ERR_ACQUISITION_ACTIVE` (session active), `ERR_BUSY` (config_version mismatch), `ERR_INTERNAL` (not persisted, nothing changed) |
 | 0x12 | GET_TIME_STATUS (new) | empty | BLE time anchor (28) |
 
 ### 3.1 HELLO

@@ -169,6 +169,40 @@ def cmd_export(d, session, out, stop_after):
     return 0
 
 
+CFG_NAMES = {0x0001: "lead_mode", 0x0002: "sample_period_ns", 0x0005: "afe_adcmax", 0x00F0: "config_version"}
+
+
+def parse_config(body):
+    version, count = struct.unpack_from("<IH", body)
+    out, pos = {}, 8
+    for _ in range(count):
+        key, ln = struct.unpack_from("<HB", body, pos)
+        out[key] = int.from_bytes(body[pos + 3:pos + 3 + ln], "little")
+        pos += 3 + ln
+    return version, out
+
+
+def cmd_config(d, lead, period_ns):
+    _, st, _, body = d.transact(0x10, struct.pack("<H", 0))
+    need(st == 0, f"GET_CONFIGURATION status {st:#06x}")
+    version, cfg = parse_config(body)
+    if lead is not None or period_ns is not None:
+        entries = b""
+        if lead is not None:
+            entries += struct.pack("<HBB", 0x0001, 1, lead)
+        if period_ns is not None:
+            entries += struct.pack("<HBI", 0x0002, 4, period_ns)
+        n = (lead is not None) + (period_ns is not None)
+        _, st, _, body = d.transact(0x11, struct.pack("<IHH", version, n, 0) + entries)
+        if st != 0:
+            print(f"SET_CONFIGURATION refused: status {st:#06x}")
+            return 1
+        version, cfg = parse_config(body)
+    for k, v in cfg.items():
+        print(f"  {CFG_NAMES.get(k, hex(k))} = {v}" + (f" ({1e9 / v:.2f} SPS)" if k == 2 else ""))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -177,6 +211,9 @@ def main():
     e.add_argument("session", type=int)
     e.add_argument("file")
     e.add_argument("--stop-after", type=int)
+    c = sub.add_parser("config", help="show, or set while stopped (lead mode, sample period)")
+    c.add_argument("--lead", type=int)
+    c.add_argument("--period-ns", type=int, help="e.g. 3750000 (266.67 SPS), 2500000 (400 SPS)")
     a = ap.parse_args()
     d = Device()
     try:
@@ -185,6 +222,8 @@ def main():
         if a.cmd == "list":
             cmd_list(d)
             return 0
+        if a.cmd == "config":
+            return cmd_config(d, a.lead, a.period_ns)
         return cmd_export(d, a.session, a.file, a.stop_after)
     finally:
         d.close()

@@ -19,6 +19,7 @@
 
 #include "drivers/spi_nand.h"
 #include "halter/acq/acquisition.h"
+#include "halter/app/config.h"
 #include "halter/app/lifecycle.h"
 #include "halter/app/profile.h"
 #include "halter/ble/ble_proto.h"
@@ -53,8 +54,12 @@ static halter_kv_t g_kv;
 static bool g_storage_ok;
 static K_MUTEX_DEFINE(g_storage_lock); /* one storage user at a time (single writer) */
 
-static halter_profile_t g_profile; /* lead mode, rate and storage numbers (Kconfig) */
+static halter_config_t g_cfg;       /* service configuration (internal flash key 0x0004) */
+static halter_profile_in_t g_base;  /* geometry and stall budget for profiles */
+static halter_profile_t g_profile;  /* numbers derived from g_cfg (profile.h) */
 static halter_lifecycle_t g_lc;
+static halter_cfg_result_t config_command(void *ctx, bool set, const uint8_t *req, size_t len,
+                                          uint8_t *res, size_t cap, size_t *res_len);
 static halter_acq_t g_acq;
 static volatile bool g_acq_running;
 static K_SEM_DEFINE(g_page_sem, 0, 1);
@@ -150,7 +155,7 @@ static void write_events_locked(const halter_lc_output_t *o)
 
 /* ---- acquisition start/stop ---- */
 
-static void start_acq(void)
+static void start_acq_locked(void)
 {
     g_acq_running = false;
     halter_acq_config_t c = {.page_size = g_nand.geometry.page_size,
@@ -168,6 +173,12 @@ static void start_acq(void)
     g_acq_running = true;
     irq_unlock(key);
     (void)halter_storage_set_recording(&g_st, true);
+    if (g_rec.session_id == g_lc.session_id &&
+        (g_rec.period_us != g_profile.period_us || g_rec.lead_mode != g_cfg.lead_mode)) {
+        g_rec.lead_mode = g_cfg.lead_mode; /* the session records the profile it was recorded with */
+        g_rec.period_us = (uint16_t)g_profile.period_us;
+        save_rec_locked();
+    }
     LOG_INF("acquisition started: session %u segment %u", g_lc.session_id, g_lc.segment);
 }
 
@@ -250,10 +261,10 @@ static void apply(const halter_lc_output_t *o)
     if (o->actions & HALTER_LC_ACT_PERSIST) {
         persist_locked();
     }
-    k_mutex_unlock(&g_storage_lock);
     if (o->actions & HALTER_LC_ACT_START_ACQ) {
-        start_acq();
+        start_acq_locked(); /* under the lock: a configuration change cannot interleave */
     }
+    k_mutex_unlock(&g_storage_lock);
     for (uint8_t i = 0; i < o->event_count; i++) {
         LOG_INF("event 0x%04x data %u", o->event_code[i], o->event_data[i]);
     }
@@ -419,8 +430,6 @@ uint16_t halter_app_command(uint16_t opcode, const uint8_t *p, uint16_t plen, ui
                 g_rec.session_id = g_lc.session_id;
                 g_rec.start_epoch = now_s();
                 g_rec.first_page = 0xFFFFFFFFu;
-                g_rec.lead_mode = g_profile.in.lead_mode;
-                g_rec.period_us = (uint16_t)g_profile.period_us;
                 save_rec_locked();
                 k_mutex_unlock(&g_storage_lock);
             }
@@ -437,6 +446,22 @@ uint16_t halter_app_command(uint16_t opcode, const uint8_t *p, uint16_t plen, ui
         LOG_INF("command 0x%04x reason %u -> lifecycle result %d, state %d", opcode, reason, r,
                 g_lc.state);
         return lc_result(r, &o);
+    }
+    case 0x0030:   /* GET_CONFIGURATION */
+    case 0x0031: { /* SET_CONFIGURATION */
+        static const uint16_t k_res[] = {
+            [HALTER_CFG_OK] = 0x0000,
+            [HALTER_CFG_BAD_LENGTH] = 0x0100,
+            [HALTER_CFG_INVALID_ARGUMENT] = 0x0103,
+            [HALTER_CFG_INVALID_STATE] = 0x0300,
+            [HALTER_CFG_VERSION_MISMATCH] = 0x0401, /* ERR_BUSY */
+            [HALTER_CFG_STORAGE_FAILED] = 0x0500,   /* ERR_INTERNAL */
+        };
+        size_t n = 0;
+        halter_cfg_result_t r = config_command(NULL, opcode == 0x0031, p, plen, res,
+                                               HALTER_CONFIG_RESULT_MAX, &n);
+        *res_len = r == HALTER_CFG_OK ? (uint16_t)n : 0u;
+        return k_res[r];
     }
     case 0x0021: { /* SET_TIME (schema: u64 s, u32 ns, quality, source) */
         if (plen != 14u) {
@@ -515,31 +540,95 @@ halter_export_server_t *halter_app_export_server(void)
 
 /* ---- boot ---- */
 
-static bool compute_profile(void)
+static void log_profile(void)
 {
-    halter_profile_in_t in = {.lead_mode = CONFIG_HALTER_LEAD_MODE,
-                              .rate_num = CONFIG_HALTER_SAMPLE_RATE_NUM,
-                              .rate_den = CONFIG_HALTER_SAMPLE_RATE_DEN,
-                              .page_size = g_nand.geometry.page_size,
-                              .pages_per_block = g_nand.geometry.pages_per_block,
-                              .ecg_blocks = g_storage_ok ? halter_storage_ecg_blocks_free(&g_st) : 0u,
-                              .stall_us = CONFIG_HALTER_STORAGE_STALL_US};
-    halter_status_t s = halter_profile_compute(&in, &g_profile);
-    if (s != HALTER_OK) {
-        LOG_ERR("recording profile rejected (%d): lead %u rate %u/%u stall %u us", s, in.lead_mode,
-                in.rate_num, in.rate_den, in.stall_us);
-        return false;
-    }
     const halter_profile_t *p = &g_profile;
-    LOG_INF("profile: lead %u, %u ch, %u/%u SPS (period %u us, R2 %u R3 %u), %u B/s", in.lead_mode,
-            p->channels, in.rate_num, in.rate_den, p->period_us, p->afe.r2, p->afe.r3,
-            p->data_rate_bps);
+    LOG_INF("profile: config v%u, lead %u, %u ch, period %u us (R2 %u R3 %u), %u B/s", g_cfg.version,
+            g_cfg.lead_mode, p->channels, p->period_us, p->afe.r2, p->afe.r3, p->data_rate_bps);
     LOG_INF("profile: %u frames/page = %u ms, staging %u frames (%u us stall, load %u permille)",
-            p->frames_per_page, p->page_duration_ms, p->staging_frames, in.stall_us,
+            p->frames_per_page, p->page_duration_ms, p->staging_frames, p->in.stall_us,
             p->write_load_permille);
     LOG_INF("profile: power-cut loss <= %u samples (%u ms); free capacity %u s (%u h)",
             p->power_cut_loss_frames, p->power_cut_loss_ms, p->capacity_s, p->capacity_s / 3600u);
+}
+
+static bool profile_for(const halter_config_t *c, halter_profile_t *out)
+{
+    halter_profile_in_t in;
+    halter_config_profile_in(c, &g_base, &in);
+    return c->period_ns != 0u && halter_profile_compute(&in, out) == HALTER_OK;
+}
+
+/* Stored configuration if valid, else the Kconfig defaults (logged, not written). */
+static bool load_config(void)
+{
+    g_base = (halter_profile_in_t){.page_size = g_nand.geometry.page_size,
+                                   .pages_per_block = g_nand.geometry.pages_per_block,
+                                   .ecg_blocks = g_storage_ok ? halter_storage_ecg_blocks_free(&g_st) : 0u,
+                                   .stall_us = CONFIG_HALTER_STORAGE_STALL_US};
+    uint8_t b[HALTER_CONFIG_RECORD_SIZE];
+    size_t len = 0;
+    if (g_storage_ok &&
+        g_st.kv.ops->read(g_st.kv.ctx, HALTER_KV_KEY_CONFIG, b, sizeof(b), &len) == HALTER_OK) {
+        if (halter_config_decode(&g_cfg, b, len) == HALTER_OK && profile_for(&g_cfg, &g_profile)) {
+            log_profile();
+            return true;
+        }
+        LOG_ERR("stored configuration invalid: using build defaults");
+    }
+    uint64_t ns = 1000000000ull * CONFIG_HALTER_SAMPLE_RATE_DEN;
+    g_cfg = (halter_config_t){.version = 0, .lead_mode = CONFIG_HALTER_LEAD_MODE,
+                              .period_ns = (ns % CONFIG_HALTER_SAMPLE_RATE_NUM) == 0u
+                                               ? (uint32_t)(ns / CONFIG_HALTER_SAMPLE_RATE_NUM)
+                                               : 0u};
+    if (!profile_for(&g_cfg, &g_profile)) {
+        LOG_ERR("recording profile rejected: lead %u rate %u/%u stall %u us", g_cfg.lead_mode,
+                CONFIG_HALTER_SAMPLE_RATE_NUM, CONFIG_HALTER_SAMPLE_RATE_DEN, g_base.stall_us);
+        memset(&g_profile, 0, sizeof(g_profile));
+        return false;
+    }
+    log_profile();
     return true;
+}
+
+static bool session_active(void)
+{
+    return g_acq_running || g_lc.state == HALTER_REC_RECORDING || g_lc.state == HALTER_REC_PAUSED ||
+           g_lc.state == HALTER_REC_INTERRUPTED;
+}
+
+/* GET/SET_CONFIGURATION for BLE (0x0030/0x0031) and USB (0x10/0x11). */
+static halter_cfg_result_t config_command(void *ctx, bool set, const uint8_t *req, size_t len,
+                                          uint8_t *res, size_t cap, size_t *res_len)
+{
+    ARG_UNUSED(ctx);
+    static const uint8_t all[2] = {0, 0};
+    k_mutex_lock(&g_storage_lock, K_FOREVER);
+    halter_cfg_result_t r;
+    if (!set) {
+        r = halter_config_get(&g_cfg, &g_profile, req, len, res, cap, res_len);
+    } else {
+        halter_config_t next;
+        halter_profile_t np;
+        r = halter_config_set(&g_cfg, &g_base, session_active(), req, len, &next, &np);
+        if (r == HALTER_CFG_OK) {
+            uint8_t b[HALTER_CONFIG_RECORD_SIZE];
+            halter_config_encode(&next, b);
+            if (g_st.kv.ops->write(g_st.kv.ctx, HALTER_KV_KEY_CONFIG, b, sizeof(b)) != HALTER_OK) {
+                r = HALTER_CFG_STORAGE_FAILED; /* nothing applied */
+            }
+        }
+        if (r == HALTER_CFG_OK) {
+            g_cfg = next;
+            g_profile = np;
+            k_timer_start(&sample_timer, K_USEC(g_profile.period_us), K_USEC(g_profile.period_us));
+            LOG_INF("configuration changed");
+            log_profile();
+            r = halter_config_get(&g_cfg, &g_profile, all, sizeof(all), res, cap, res_len);
+        }
+    }
+    k_mutex_unlock(&g_storage_lock);
+    return r;
 }
 
 int halter_app_start(void)
@@ -558,7 +647,7 @@ int halter_app_start(void)
                 g_storage_ok ? "mounted" : "FAILED", g_st.ecg_block, g_st.ecg_index,
                 halter_storage_ecg_blocks_free(&g_st));
     }
-    if (!compute_profile()) {
+    if (!load_config()) {
         g_storage_ok = false; /* no recording or export with an invalid profile */
     }
     if (g_storage_ok) {
@@ -597,7 +686,7 @@ int halter_app_start(void)
     static const halter_export_hooks_t hooks = {
         .ctx = NULL, .lock = export_lock, .unlock = export_unlock,
         .acquisition_active = export_acq_active, .now = export_now,
-        .export_verified = export_verified};
+        .export_verified = export_verified, .config = config_command};
     uint8_t fw[24] = {0, 1, 0, 0}; /* 0.1.0, engineering */
     g_device_uid = ((uint64_t)NRF_FICR->DEVICEID[1] << 32) | NRF_FICR->DEVICEID[0];
     if (g_storage_ok) {

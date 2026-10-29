@@ -4,6 +4,9 @@
   flow    : START without time is refused; SET_TIME; START; live data while
             recording; PAUSE; RESUME (new segment); STOP; START again refused.
   start   : SET_TIME and START, then leave the device recording (for a reset test).
+  rate    : configuration: SET sample period 2.5 ms (400 SPS) while stopped, record
+            20 s, SET refused while recording, STOP, sample count matches 400 SPS.
+            Needs a READY device; restore with tools/usb_export.py config --period-ns 3750000.
   after   : after a board reset during recording: no automatic resume (time invalid),
             RESUME refused until SET_TIME, then RESUME accepted as a new segment; STOP.
 
@@ -136,6 +139,31 @@ async def session(client, mode):
             check(6000 < frames_total < 8000, "about 25 s x 266.67 samples recorded")
             res, _ = await command(client, q, 0x0011, struct.pack("<H", 1))
             check(res == 0x0300, f"START after STOP refused ({res:#06x})")
+        elif mode == "rate":
+            check(st == 0, "starts READY")
+            res, body = await command(client, q, 0x0030, struct.pack("<H", 0))
+            check(res == 0, "GET_CONFIGURATION")
+            version = struct.unpack_from("<I", body)[0]
+            setp = struct.pack("<IHH", version, 1, 0) + struct.pack("<HBI", 0x0002, 4, 2500000)
+            res, body = await command(client, q, 0x0031, setp)
+            check(res == 0, "SET sample_period_ns 2,500,000 while stopped")
+            check(struct.unpack_from("<I", body, 15)[0] == 2500000 and
+                  struct.unpack_from("<I", body, 22)[0] == 0x800000, "result: new period and ADCMAX")
+            res, caps = await command(client, q, 0x0001, b"")
+            check(res == 0 and struct.unpack_from("<H", caps, 12)[0] == 2500, "capabilities period 2500 us")
+            res, _ = await command(client, q, 0x0021, set_time_payload())
+            check(res == 0, "SET_TIME accepted")
+            res, _ = await command(client, q, 0x0011, struct.pack("<H", 1))
+            check(res == 0, "START accepted")
+            await asyncio.sleep(10)
+            res, _ = await command(client, q, 0x0031, struct.pack("<IHH", version + 1, 1, 0) +
+                                   struct.pack("<HBI", 0x0002, 4, 3750000))
+            check(res == 0x0300, f"SET while recording refused ({res:#06x})")
+            await asyncio.sleep(10)
+            res, _ = await command(client, q, 0x0014, struct.pack("<H", 3))
+            check(res == 0, "STOP accepted")
+            st, sess, _, frames_total = await state(client, q)
+            check(7600 < frames_total < 8400, f"about 20 s x 400 SPS recorded ({frames_total}, session {sess})")
         elif mode == "start":
             res, _ = await command(client, q, 0x0021, set_time_payload())
             check(res == 0, "SET_TIME accepted")

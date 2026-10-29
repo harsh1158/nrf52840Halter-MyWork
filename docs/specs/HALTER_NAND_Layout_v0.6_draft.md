@@ -202,8 +202,8 @@ Clinical thresholds are OPEN and have no defaults here. Stored in internal flash
 
 | Key | Name | Type | Access | Range / note |
 |---|---|---|---|---|
-| 0x0001 | lead_mode | u8 | service write, stopped only | 1; 2 only after three-lead validation |
-| 0x0002 | sample_period_ns | u32 | read-only (build-time profile, D-10) | 3,750,000 default (D-9) |
+| 0x0001 | lead_mode | u8 | service write, stopped only | 1; 2 only after three-lead validation (implemented) |
+| 0x0002 | sample_period_ns | u32 | service write, stopped only (D-10) | 3,750,000 default (D-9); exact ADS1293 rate, whole us (implemented) |
 | 0x0005 | afe_adcmax | u32 | read-only | 0xF30000 for R2 = 6, R3 = 16 (D-9) |
 | 0x0003 | channel_order | 3 x u8 | read-only | from AFE profile |
 | 0x0004 | afe_profile_id | u16 | read-only | |
@@ -280,5 +280,5 @@ Source mapping: 0x01 FIRMWARE, 0x02 AFE, 0x03 STORAGE, 0x04 POWER, 0x05 FIRMWARE
 | D-6 | Per-page header carries motion x/y/z (16-bit each), status bits incl. optional phone internet, battery %, flash good %. |
 | D-7 | Missed samples tracked by hardware DRDY count; per-page `missed_count` plus ACQUISITION_GAP events at exact frame index. No per-frame counter. |
 | D-8 | Internal flash checkpoint every 8th ECG block and on state changes; no internal flash erase while recording. |
-| D-10 | Recording profile: lead mode, sample rate and storage stall budget are inputs; frame size, page duration, staging, power-cut loss, missed-sample limits and capacity are computed (`profile.h`). Engineering build: set at build time (Kconfig `HALTER_LEAD_MODE`, `HALTER_SAMPLE_RATE_NUM/DEN`, `HALTER_STORAGE_STALL_US`); rate must be an exact ADS1293 rate with a whole-microsecond period. Each session record stores its period (bytes 30-31; 0 = 3,750 us). Runtime change over the service interface (keys 0x0001/0x0002, stopped only) is later work. Owner request 2026-10-24. |
+| D-10 | Recording profile: lead mode, sample rate and storage stall budget are inputs; frame size, page duration, staging, power-cut loss, missed-sample limits and capacity are computed (`profile.h`). Engineering build: set at build time (Kconfig `HALTER_LEAD_MODE`, `HALTER_SAMPLE_RATE_NUM/DEN`, `HALTER_STORAGE_STALL_US`); rate must be an exact ADS1293 rate with a whole-microsecond period. Each session record stores its period (bytes 30-31; 0 = 3,750 us). Runtime change: keys 0x0001/0x0002 over BLE 0x0031 / USB 0x11, refused while a session is active (recording, paused or interrupted); persisted in internal flash key 0x0004 (12 B: format 1, lead_mode, reserved u16, config_version u32, period_ns u32) before it takes effect; Kconfig values are the defaults when no record exists. Owner request 2026-10-24. |
 | D-9 | ECG rate 266.67 SPS (ADS1293 R2 = 6, R3 = 16 at 4.096 MHz crystal); sample period 3,750,000 ns is a session parameter. Frame timestamp = page epoch + (k + missed) x period. Stored RAW24 = ADS1293 code - ADCMAX/2 (lossless offset; ADCMAX recorded per session). Owner 2026-10-24. |

@@ -170,6 +170,84 @@ static void test_session_record_period(void)
     CHECK_EQ(d.period_us, 3750);
 }
 
+static halter_config_t g_cfg = {.version = 1, .lead_mode = 1, .period_ns = 3750000};
+static bool g_cfg_persist_fails;
+
+static halter_cfg_result_t hk_config(void *ctx, bool set, const uint8_t *req, size_t len,
+                                     uint8_t *res, size_t cap, size_t *res_len)
+{
+    (void)ctx;
+    const halter_profile_in_t base = {.page_size = 4096, .pages_per_block = 64, .ecg_blocks = 10,
+                                      .stall_us = 30000};
+    halter_profile_in_t in;
+    halter_profile_t p;
+    if (set) {
+        halter_config_t next;
+        halter_cfg_result_t r = halter_config_set(&g_cfg, &base, g_recording, req, len, &next, &p);
+        if (r != HALTER_CFG_OK) {
+            return r;
+        }
+        if (g_cfg_persist_fails) {
+            return HALTER_CFG_STORAGE_FAILED;
+        }
+        g_cfg = next;
+        static const uint8_t all[2] = {0, 0};
+        return halter_config_get(&g_cfg, &p, all, 2, res, cap, res_len);
+    }
+    halter_config_profile_in(&g_cfg, &base, &in);
+    (void)halter_profile_compute(&in, &p);
+    return halter_config_get(&g_cfg, &p, req, len, res, cap, res_len);
+}
+
+static void test_usb_configuration(void)
+{
+    halter_usb_hdr_t rh;
+    const uint8_t *rp = NULL;
+    uint8_t fw[24] = {0};
+    halter_export_hooks_t hk = {NULL, hk_lock, hk_unlock, hk_active, hk_now, hk_verified, NULL};
+    halter_export_server_init(&g_srv, NULL, &hk, 1, fw);
+    halter_usb_rx_init(&g_dev_rx, HALTER_USB_MAX_CONTROL_PAYLOAD);
+    halter_usb_rx_init(&g_host_rx, HALTER_USB_MAX_PAYLOAD);
+    uint8_t all[2] = {0, 0};
+    CHECK_EQ(transact(HALTER_USB_GET_CONFIGURATION, 0, all, 2, &rh, &rp), HALTER_OK);
+    CHECK(rh.frame_type == HALTER_USB_ERROR && rh.status == HALTER_USB_ERR_UNKNOWN_FRAME_TYPE);
+
+    hk.config = hk_config;
+    halter_export_server_init(&g_srv, NULL, &hk, 1, fw);
+    CHECK_EQ(transact(HALTER_USB_GET_CONFIGURATION, 0, all, 2, &rh, &rp), HALTER_OK);
+    CHECK_EQ(rh.frame_type, 0x90);
+    CHECK_EQ(rh.status, HALTER_USB_OK);
+    CHECK_EQ(rh.payload_length, 33);
+    CHECK_EQ(halter_get_le32(rp + 15), 3750000u);
+
+    /* SET period 2,500,000 ns (400 SPS), expected version 1. */
+    uint8_t set[15] = {1, 0, 0, 0, 1, 0, 0, 0, 0x02, 0x00, 4, 0xA0, 0x25, 0x26, 0x00};
+    g_recording = true;
+    CHECK_EQ(transact(HALTER_USB_SET_CONFIGURATION, 0, set, 15, &rh, &rp), HALTER_OK);
+    CHECK_EQ(rh.status, HALTER_USB_ERR_ACQUISITION_ACTIVE);
+    g_recording = false;
+    g_cfg_persist_fails = true;
+    CHECK_EQ(transact(HALTER_USB_SET_CONFIGURATION, 0, set, 15, &rh, &rp), HALTER_OK);
+    CHECK_EQ(rh.status, HALTER_USB_ERR_INTERNAL);
+    CHECK_EQ(g_cfg.period_ns, 3750000u); /* nothing applied */
+    g_cfg_persist_fails = false;
+    CHECK_EQ(transact(HALTER_USB_SET_CONFIGURATION, 0, set, 15, &rh, &rp), HALTER_OK);
+    CHECK_EQ(rh.status, HALTER_USB_OK);
+    CHECK_EQ(halter_get_le32(rp), 2u);              /* config_version */
+    CHECK_EQ(halter_get_le32(rp + 15), 2500000u);   /* period */
+    CHECK_EQ(halter_get_le32(rp + 22), 0x800000u);  /* ADCMAX follows the rate */
+    CHECK_EQ(transact(HALTER_USB_SET_CONFIGURATION, 0, set, 15, &rh, &rp), HALTER_OK);
+    CHECK_EQ(rh.status, HALTER_USB_ERR_BUSY);       /* stale expected version */
+    set[0] = 2;
+    set[11] = 0x00; /* 4,000,000 ns = 0x003D0900: 250 SPS, not exact */
+    set[12] = 0x09;
+    set[13] = 0x3D;
+    CHECK_EQ(transact(HALTER_USB_SET_CONFIGURATION, 0, set, 15, &rh, &rp), HALTER_OK);
+    CHECK_EQ(rh.status, HALTER_USB_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(transact(HALTER_USB_SET_CONFIGURATION, 0, set, 7, &rh, &rp), HALTER_OK);
+    CHECK_EQ(rh.status, HALTER_USB_ERR_BAD_LENGTH);
+}
+
 static void test_export_flow(void)
 {
     const halter_nand_geometry_t g = {.page_size = 4096, .spare_size = 256, .pages_per_block = 16,
@@ -180,7 +258,7 @@ static void test_export_flow(void)
     CHECK_EQ(halter_storage_format(&g_st), HALTER_OK);
     record(3, 5000, 0);
     record(4, 1500, 1);
-    halter_export_hooks_t hk = {NULL, hk_lock, hk_unlock, hk_active, hk_now, hk_verified};
+    halter_export_hooks_t hk = {NULL, hk_lock, hk_unlock, hk_active, hk_now, hk_verified, NULL};
     uint8_t fw[24] = {0, 1, 0};
     halter_export_server_init(&g_srv, &g_st, &hk, 0xABCDEF0123456789ull, fw);
     halter_usb_rx_init(&g_dev_rx, HALTER_USB_MAX_CONTROL_PAYLOAD);
@@ -302,5 +380,6 @@ int main(void)
 {
     RUN(test_session_record_period);
     RUN(test_export_flow);
+    RUN(test_usb_configuration);
     return TEST_RESULT();
 }

@@ -17,6 +17,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "halter/app/config.h"
 #include "halter/storage/storage.h"
 #include "halter/usb/archive.h"
 #include "halter/usb/session_source.h"
@@ -54,6 +55,9 @@ typedef struct {
     uint32_t (*now)(void *ctx); /* UTC seconds, 0 if unknown */
     /* Called (storage locked) when an export is verified, to persist and log it. */
     void (*export_verified)(void *ctx, uint32_t session_id, const uint8_t sha256[32]);
+    /* GET/SET_CONFIGURATION (frame types 0x10/0x11); NULL = not supported. */
+    halter_cfg_result_t (*config)(void *ctx, bool set, const uint8_t *req, size_t len,
+                                  uint8_t *res, size_t cap, size_t *res_len);
 } halter_export_hooks_t;
 
 typedef struct {

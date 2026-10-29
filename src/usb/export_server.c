@@ -382,6 +382,26 @@ halter_status_t halter_export_handle(halter_export_server_t *s, const halter_usb
         return REPLY(HALTER_USB_OK, NULL, 0);
     case HALTER_USB_AUTHORIZE_RECLAMATION:
         return REPLY(HALTER_USB_ERR_RECLAMATION_DISABLED, NULL, 0);
+    case HALTER_USB_GET_CONFIGURATION:
+    case HALTER_USB_SET_CONFIGURATION: {
+        if (s->hooks.config == NULL) {
+            return error_frame(req, HALTER_USB_ERR_UNKNOWN_FRAME_TYPE, out, cap, out_len);
+        }
+        static const uint16_t k_status[] = {
+            [HALTER_CFG_OK] = HALTER_USB_OK,
+            [HALTER_CFG_BAD_LENGTH] = HALTER_USB_ERR_BAD_LENGTH,
+            [HALTER_CFG_INVALID_ARGUMENT] = HALTER_USB_ERR_INVALID_ARGUMENT,
+            [HALTER_CFG_INVALID_STATE] = HALTER_USB_ERR_ACQUISITION_ACTIVE,
+            [HALTER_CFG_VERSION_MISMATCH] = HALTER_USB_ERR_BUSY,
+            [HALTER_CFG_STORAGE_FAILED] = HALTER_USB_ERR_INTERNAL,
+        };
+        uint8_t res[HALTER_CONFIG_RESULT_MAX];
+        size_t n = 0;
+        halter_cfg_result_t r =
+            s->hooks.config(s->hooks.ctx, req->frame_type == HALTER_USB_SET_CONFIGURATION, p,
+                            req->payload_length, res, sizeof(res), &n);
+        return REPLY(k_status[r], res, r == HALTER_CFG_OK ? (uint32_t)n : 0u);
+    }
     default:
         return error_frame(req, HALTER_USB_ERR_UNKNOWN_FRAME_TYPE, out, cap, out_len);
     }
